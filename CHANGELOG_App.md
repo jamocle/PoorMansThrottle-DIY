@@ -2,7 +2,7 @@
 
 ## Smartphone App:
 
-### Version 4.4.3
+### Version 4.4.4
 * **Automation Script Updates** Add, rename and reorder your scripts from the Automation Scripts config page.
 * **Misc refinements and bug squashing** The code monkey has been busy (me).
 
