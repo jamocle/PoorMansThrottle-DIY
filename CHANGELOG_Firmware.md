@@ -2,7 +2,7 @@
 
 ## Firmware:
 
-### Version 4.0.17
+### Version 4.0.18
 * **Added Branching in Scripts**. Added the ability for branching logic in automation scripts.
 * **Misc refinements and bug squashing** The code monkey has been busy (me).
 
