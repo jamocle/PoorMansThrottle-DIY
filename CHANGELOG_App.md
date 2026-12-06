@@ -2,9 +2,12 @@
 
 ## Smartphone App:
 
+### Version 4.4.5
+* Fixed slowness on Physical screen on some slower phones and tablets.
+* **Misc refinements and bug squashing** The code monkey has been busy (me).
+
 ### Version 4.4.4
 * **Automation Script Updates** Add, rename and reorder your scripts from the Automation Scripts config page.
-* **Misc refinements and bug squashing** The code monkey has been busy (me).
 
 ### Version 4.4.2
 * **Event Automation Scripts** Added automation capability for Prime Mover Start/Stop and Locomotive Start/Stop.
