@@ -165,6 +165,23 @@
 
   <section class="section">
     <div class="section-head">
+      <h2>Bill of materials</h2>
+      <p>The core of a Poor Man’s HID controller is an ESP32-S3 with the N16R8 module configuration.</p>
+    </div>
+    <div class="section-body">
+      <div class="card">
+        <span class="label">CORE BOARD</span>
+        <h3>ESP32-S3 CAM board — N16R8</h3>
+        <p><strong>Quantity: 1.</strong> Use an ESP32-S3 CAM board with an N16R8 module, or any ESP32-S3 N16R8 board. N16R8 provides 16 MB Flash and 8 MB PSRAM.</p>
+      </div>
+      <div class="callout">
+        Add the switches, buttons, potentiometers, selectors, enclosure, and wiring required by the controller you choose to build.
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-head">
       <h2>What is HID?</h2>
       <p>HID stands for <strong>Human Interface Device</strong>. It is the standard computers, tablets, and phones use for things like keyboards, mice, game controllers, and joysticks.</p>
     </div>
@@ -211,15 +228,23 @@
 
   <section class="section">
     <div class="section-head">
-      <h2>Configure it from a browser</h2>
-      <p>No custom configuration utility is required. After flashing the firmware, connect to the HID’s built-in Wi-Fi access point and open the configuration site.</p>
+      <h2>Install the firmware, then open the HID portal</h2>
+      <p>Use the PMT browser-based firmware installer to flash the ESP32-S3 N16R8 board, then configure the controller from the HID’s built-in web portal.</p>
     </div>
     <div class="section-body">
       <div class="steps">
-        <div class="step"><strong>Install the firmware</strong><br>Use the PMT Information Hub to flash an ESP32 Classic or ESP32-S3.</div>
-        <div class="step"><strong>Join its Wi-Fi access point</strong><br>The access point name is <code>PMT_HID_&lt;12 characters&gt;</code>.</div>
-        <div class="step"><strong>Open the configuration page</strong><br>Browse to <code>http://192.168.1.1</code>.</div>
-        <div class="step"><strong>Build your controls</strong><br>Name them, choose their control type, map them to HID keys or axes, test them, and save the profile.</div>
+        <div class="step"><strong>Connect the ESP32-S3</strong><br>Use a USB data cable and plug the board directly into the computer when possible. On Windows, use Chrome or Edge. On Mac, use Chrome.</div>
+        <div class="step"><strong>Open the HID firmware installer</strong><br><a href="../home.html#hid-firmware-installation">Open PMT HID Firmware Installation</a>.</div>
+        <div class="step"><strong>Select ESP32-S3</strong><br>Choose the ESP32-S3 board family in the installer.</div>
+        <div class="step"><strong>Select N16R8</strong><br>Check the writing on the metal ESP32 module and choose <strong>N16R8</strong> for the board listed in the BOM.</div>
+        <div class="step"><strong>Install the latest HID firmware</strong><br>Click <strong>Install Latest HID Firmware</strong>, choose the USB/serial device that represents your ESP32, and confirm the installation.</div>
+        <div class="step"><strong>Let the flash finish</strong><br>Wait until ESP Web Tools reports that installation has finished. Do not unplug the board while firmware is being written.</div>
+        <div class="step"><strong>Join the controller’s Wi-Fi</strong><br>After the board restarts, connect to its open <code>PMT_HID_&lt;12 characters&gt;</code> Wi-Fi access point.</div>
+        <div class="step"><strong>Open the HID web portal</strong><br>Browse to <code>http://192.168.1.1</code>.</div>
+      </div>
+      <div class="callout">
+        <strong>The HID web portal is your controller workbench.</strong>
+        Use it to completely configure your physical controls and profiles, assign GPIOs and HID mappings, test controls and live values, instrument and troubleshoot the hardware with GPIO diagnostics, monitor operation on the live dashboard, and generate controller-specific wiring schematics that you can print or save as PDF.
       </div>
     </div>
   </section>
