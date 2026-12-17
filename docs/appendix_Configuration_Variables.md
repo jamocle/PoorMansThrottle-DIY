@@ -833,6 +833,19 @@ The command pair must contain exactly one comma. Both commands must be non-empty
 
 When changing a slot to pattern `200`, write the Pattern CV first and then write the command-pair Data CV. The Data CV is interpreted according to the slot's current or staged pattern.
 
+### S3 firmware script command pairs
+
+For example, to configure FX7 to repeat `christmas.pmt`:
+
+```text
+CV194=200
+CV193=SPR=christmas,S
+```
+
+`FX7=1` starts the named script. `FX7=0` stops only that script; the FW Command handler extracts the name from the ON command instead of sending a locomotive `S`. `SP1=christmas,S` plays once instead of repeating. `SPR=christmas,SP0` and `SP1=christmas,SP0` use the same legacy named-stop behavior. Firmware 5.0.0 revision 356 or later also supports an explicit `SP0=christmas` OFF command, for example `SPR=christmas,SP0=christmas`.
+
+On S3, different non-throttle scripts can run concurrently, alongside at most one throttle script. These scoped stops leave other running scripts unaffected. While a throttle script is active, revision 356 allows safe non-throttle FX (including these script pairs); motion-command wrappers remain protected. Physical GPIO output commands intentionally affect the configured output regardless of which script issued them. Classic retains its previous behavior. See the [Command Protocol Reference](appendix_Command_Protocol_Reference.md#stop-playback) for direct named-stop syntax and responses.
+
 ## Function Pattern CVs
 
 Current pattern values:

@@ -1043,7 +1043,7 @@ Important exception:
 
 Firmware 3.3 adds a shared SD-backed script service for recording eligible control commands with timing, playing saved scripts once or repeatedly, checking script state, stopping playback, deleting saved scripts, and adjusting a script's total pause time.
 
-The management commands are shared across PMT firmware images. Actual recordable control commands remain device-specific.
+The management commands are shared across PMT firmware images unless a command is explicitly marked device-specific. Actual recordable control commands remain device-specific. Named script stop (`SP0=<name>`) and concurrent non-throttle playback are supported on ESP32-S3 PoorMansThrottle; named stop and the revised concurrency command gating require firmware 5.0.0 revision 356 or later. Classic retains its single-script behavior.
 
 ## Storage and File Naming
 
@@ -1063,7 +1063,7 @@ Name rules:
 * The `/scripts` directory is created when required for recording.
 * Script files are limited to **32 KiB**.
 
-All SD-backed script operations require an active PMT SD filesystem. If no active SD storage is available, the command returns `ERR:SD`.
+Operations that read or write script files require an active PMT SD filesystem. If storage is unavailable, those commands return `ERR:SD`. Stopping an already-loaded script does not require rereading its file.
 
 ## Start Recording
 
@@ -1211,8 +1211,8 @@ Behavior:
 * Loads and validates the script from SD.
 * Repeats from the beginning after the final line completes.
 * A trailing `PAUSE` recorded when the recording is stopped (`SR0`, or direct `SR=<name>`) is honored before the next repetition begins.
-* Playback uses an absolute logical timeline. Normal command-processing time or loop jitter does not shift later pause deadlines, so small lateness does not accumulate as repeat-cycle drift.
-* At a repeat boundary, firmware rewinds the script content without resetting the logical timeline to the current time.
+* The single-script/throttle playback lane uses an absolute logical timeline. Normal command-processing time or loop jitter does not shift later pause deadlines, so small lateness does not accumulate as repeat-cycle drift. At a repeat boundary this lane rewinds the script content without resetting its logical timeline to the current time.
+* S3 non-throttle playback instances maintain independent pause deadlines; each positive pause is scheduled from its execution time.
 
 ## Adjust Script Timing
 
@@ -1252,8 +1252,8 @@ Meaning:
 * The adjustment must include an explicit `+` or `-` sign.
 * The magnitude must be from **1 through 2147483647 ms**. Zero, an omitted sign, invalid decimal text, or a larger magnitude returns `ERR:VALUE`.
 * `SA=<name>,...` adjusts the named saved script.
-* `SA=...` without a name is valid only while a script is currently playing and targets that active script. If no script is playing, it returns `ERR:STATE`.
-* While playback is active, a named `SA=<name>,...` request must name the active script. Trying to adjust a different script returns `ERR:BUSY`.
+* `SA=...` without a name targets the active single-script/throttle playback lane. If that lane is idle (including when only non-throttle scripts are running on S3), it returns `ERR:STATE`.
+* On S3, a named adjustment cannot target a running non-throttle script. While throttle playback is active, a named adjustment must target that throttle script; otherwise it returns `ERR:BUSY`. Single-script firmware retains its existing active-script checks.
 
 Pause normalization:
 
@@ -1310,9 +1310,13 @@ restores the available delay across those retained positions.
 
 ## Stop Playback
 
+### Stop all active scripts
+
 ```text
 SP0
 ```
+
+On ESP32-S3 PoorMansThrottle this stops every active throttle and non-throttle playback instance. On firmware with single-script playback it stops the active script. It is a script-stop command, not a locomotive motion-stop command.
 
 Successful response:
 
@@ -1326,7 +1330,26 @@ If no script is running:
 ERR:STATE
 ```
 
-On supported ESP32-S3 PoorMansThrottle firmware, explicitly stopping a non-throttle script also stops the active audio/effect resources owned by that script. Resources still owned by another concurrently running non-throttle script are not stopped out from under that other script.
+### Stop a named script
+
+**Availability:** ESP32-S3 PoorMansThrottle, firmware 5.0.0 revision 356 or later (not Classic).
+
+```text
+SP0=<name>
+```
+
+Example:
+
+```text
+SP0=christmas
+ACK:SP0
+```
+
+This stops only the matching active script, whether throttle or non-throttle. All other active scripts continue. Names follow the normal script-name normalization rules (case-insensitive; optional `.pmt` suffix). The response is `ACK:SP0` on success, `ERR:NAME` for an invalid name, or `ERR:STATE` if that name is not currently running. `SP0=<name>` is a management command, not an executable line in a `.pmt` file.
+
+Stopping a non-throttle script also stops active audio resources owned by that script, unless another active script owns the same resource. GPIO and ordinary physical FX commands are not privately owned by scripts: a script may intentionally change an output another script controls. Stopping playback does not automatically send a locomotive `S` or turn every GPIO off.
+
+The special named-stop behavior of a configured FW Command output is described under [Function Output Commands](#function-output-commands). Standalone `SP0` remains a global script stop.
 
 ## Script Status
 
@@ -1345,6 +1368,8 @@ A:SS=SAVE
 A:SS=PLAY
 A:SS=REPEAT
 ```
+
+On S3, status is aggregate: exactly one repeating playback returns `A:SS=REPEAT`; two or more active playbacks return `A:SS=PLAY` even if all are repeating. This query does not identify individual active script names.
 
 ## Delete a Saved Script
 
@@ -1494,24 +1519,40 @@ The generic Module firmware has no module-specific physical control commands cla
 
 ## Playback Command Gating
 
-While a script is running:
+### S3 concurrent playback (PoorMansThrottle)
 
-* Script-generated control commands are re-entered through the existing device command handlers.
-* Externally received recordable control commands are suppressed so they cannot override the active script.
-* Firmware-internal and scheduled control commands are **not** suppressed by script playback; they continue to apply through their existing command paths.
-* Non-control management/configuration commands continue through the normal command path unless that specific command rejects the current script state.
-* `SP0` remains available to stop playback.
-* `SA=+<ms>` / `SA=-<ms>` remains available while playback is active and adjusts the currently playing script without interrupting the current pass.
-* A named `SA=<name>,...` is also allowed during playback only when `<name>` is the currently playing script; naming another script returns `ERR:BUSY`.
-* Starting another recording or playback, or deleting a script, returns `ERR:BUSY` while playback is active. The same conflicting operations are also blocked while a stopped recording is pending save (`A:SS=SAVE`).
+The firmware permits one throttle script and multiple differently named non-throttle scripts to run at the same time. Throttle scripts contain locomotive movement/control commands. Non-throttle scripts can operate audio, functions, and other non-motion controls. Saved script classification metadata is validated against the script's CRC; missing or invalid metadata falls back to the throttle lane.
+
+| Currently running | New script requested | Result |
+|---|---|---|
+| Throttle | Another throttle script | `ERR:BUSY`; original continues |
+| Throttle | Non-throttle | Starts if otherwise valid |
+| Non-throttle | Throttle | Starts if no throttle script is running |
+| Non-throttle | Different non-throttle name | Starts if otherwise valid |
+| Non-throttle | Same active non-throttle name | `ERR:BUSY`; original continues |
+
+Starting a second independent script never intentionally replaces or stops the first. Recording, pending-save (`A:SS=SAVE`), and active bulk transfer can prevent new playback. Starting a recording while playback is active returns `ERR:BUSY`; deleting a running script is also rejected.
+
+While a throttle script is running (S3 revision 356 or later):
+
+* External recordable motion commands remain suppressed; the external `S` stop behavior below remains an exception.
+* Ordinary GPIO and audio FX controls, direct `AC`/`ACR` audio, and safe FW Command FX controls can continue to operate. A named script start still uses the single-throttle/duplicate-name checks above.
+* FW Command FX is checked before activation, including both ON and OFF actions and chained FX references. Named script starts/stops, valid audio commands, physical/audio FX, force lights (`FL0`/`FL1`), and `D0`/`D1` are permitted. Arbitrary or recursive firmware-command wrappers, including wrappers around motion commands, are not opened by this exception. Existing explicit FW Command stop behavior is preserved. An unsafe FX within a concurrent non-throttle playback is suppressed while the throttle lane is active; the script continues its timeline.
+* A non-throttle script alone does not claim the throttle lane; external locomotive and non-throttle controls remain available.
+* Firmware-internal and scheduled commands otherwise continue through their existing paths. Non-control management/configuration commands retain their own validation and state checks.
+* Standalone `SP0` stops all scripts; `SP0=<name>` stops only the named script. The syntax is not restricted to FW Command buttons.
+* `SA=+<ms>` / `SA=-<ms>` adjusts the active throttle script. A named `SA=<name>,...` cannot adjust a running non-throttle script, or a different script while the throttle lane is active (`ERR:BUSY`).
+
+Classic and other single-script configurations retain their existing command gating: externally received recordable controls are suppressed while playback is active (subject to existing stop handling); another playback is rejected with `ERR:BUSY`. `SP0=<name>` is not supported there.
 
 ### `S` During Playback
 
-The throttle `S` command has origin-sensitive behavior:
+The locomotive `S` command has origin-sensitive behavior:
 
-* An **external/app-originated `S`** or an **`S` generated by an FX firmware command** stops script playback first, then continues through the throttle's normal `S` handling so the train stops as it does outside script mode.
-* An **`S` read from the running script** executes the normal train-stop behavior but does **not** terminate script playback. The script continues with the following `PAUSE` or command.
-* Other firmware-internal/scheduled commands continue to apply while the script is running.
+* On S3, an external/app-originated `S` stops the active throttle script, if any, and executes the normal locomotive stop; unrelated non-throttle scripts continue. Classic retains its existing single-script stop behavior.
+* An ordinary `S` generated by a firmware-command function follows existing locomotive-stop handling. The special OFF action of an S3 FW Command paired with `SP1=<name>` or `SPR=<name>` is different: `S` or `SP0` stops only its associated named script and is not dispatched as a locomotive or global stop.
+* An `S` read from the running throttle script executes the normal train-stop behavior without terminating that script. It continues with the following `PAUSE` or command.
+* Neither `SP0` nor `SP0=<name>` substitutes for a locomotive stop. They stop playback, not necessarily the last commanded motor speed.
 
 ### Grace Shutdown During Playback
 
@@ -1529,7 +1570,7 @@ The throttle `S` command has origin-sensitive behavior:
 | `ERR:BUSY` | Recording, pending-save (`SAVE`), or playback state prevents the requested operation; during playback, named `SA=` may only target the active script |
 | `ERR:SD` | Active SD storage is unavailable |
 | `ERR:MEM` | Required script buffer memory could not be reserved |
-| `ERR:STATE` | Requested state transition is invalid, such as `SP0` while idle, `SR0` when not recording, `SRX` when not in `SAVE`, `SR=<name>` when neither recording nor `SAVE` is active, or unnamed `SA=...` when no script is playing |
+| `ERR:STATE` | Requested state transition is invalid, such as `SP0` while idle, `SP0=<name>` when that script is not running, `SR0` when not recording, `SRX` when not in `SAVE`, `SR=<name>` when neither recording nor `SAVE` is active, or unnamed `SA=...` when no script is playing |
 | `ERR:NAME` | Script name is empty, too long, or contains invalid characters |
 | `ERR:VALUE` | `SA` adjustment is missing an explicit sign, is zero, is not a valid decimal value, or exceeds 2147483647 ms |
 | `ERR:FULL` | Recording exceeded the 32 KiB script limit |
@@ -1548,9 +1589,10 @@ The 16-character script-name limit keeps the longest management commands within 
 ```text
 SP1=<16-character-name>
 SPR=<16-character-name>
+SP0=<16-character-name>
 ```
 
-Each is at most 20 ASCII bytes before any transport framing.
+Each is at most 20 ASCII bytes before any transport framing when the optional `.pmt` suffix is omitted. `SP0=<name>` is S3-only as described above.
 
 ## Authorization
 
@@ -1960,9 +2002,23 @@ Notes:
 
 * Function behavior is configured by the function CV blocks in the `CV150–CV231` range.
 * Direction-gated functions can be forced off automatically when the active direction does not match their configured direction rule.
-* For firmware-command pattern `200`, the function's data CV contains `<command on>,<command off>`. `FX<n>=1` dispatches the ON command and `FX<n>=0` dispatches the OFF command through the normal firmware command parser.
+* For firmware-command pattern `200`, the function's data CV contains `<command on>,<command off>`. `FX<n>=1` dispatches the ON action and `FX<n>=0` dispatches the OFF action. Normally these use the firmware command parser; named script pairs on S3 have the special behavior below.
 * Pattern `200` still obeys direction gating. If an enabled slot becomes direction-disallowed, firmware dispatches its OFF command; if it becomes allowed again while still enabled, firmware dispatches its ON command.
 * Function CV layouts, patterns, pin/track/data semantics, defaults, validation, and reserved positions are documented only in `appendix_Configuration_Variables.md`.
+
+### FW Command script controls (S3)
+
+| Data CV command pair | FX ON | FX OFF |
+|---|---|---|
+| `SP1=christmas,S` | Play Christmas once | Stop Christmas only |
+| `SPR=christmas,S` | Repeat Christmas | Stop Christmas only |
+| `SP1=christmas,SP0` | Play Christmas once | Stop Christmas only |
+| `SPR=christmas,SP0` | Repeat Christmas | Stop Christmas only |
+| `SPR=christmas,SP0=christmas` | Repeat Christmas | Stop Christmas only (revision 356+) |
+
+For the legacy `S` / `SP0` OFF actions, the FX handler extracts the name from its ON action and calls the named playback stop internally. This is not the same as sending standalone `S` or `SP0`. The explicit `SP0=<name>` form targets the specified name directly. Direction gating still applies. FX acknowledgment reports the FX action; the inner firmware-command result is logged when debugging is enabled. Direct script management commands return their own `ACK` or `ERR` replies.
+
+To start or stop a script without consuming an FX slot, an APP Command output can send `SPR=christmas` (ON) and `SP0=christmas` (OFF) on revision 356 or later. Use an independent pair for each script. The app sends these commands directly and the firmware owns playback.
 
 ---
 
@@ -2624,7 +2680,7 @@ Autonomous behavior:
 * The OFF command still fires at the configured OFF boundary.
 * Replies are suppressed for internally scheduled command execution.
 * Internally scheduled commands execute through the normal command pipeline.
-* If script playback is active, scheduled commands that classify as recordable controls are suppressed until playback stops.
+* Scheduled commands are firmware-internal and retain their normal command path during script playback; the external recordable-control suppression does not suppress scheduled commands.
 * Device-specific commands must match the firmware image and operating mode. For example, Throttle mode can schedule locomotive `F40` or `S`; Controller mode rejects those locomotive commands; Turbine firmware can schedule `F50` or `F0`.
 * While autonomous mode is active, the configured schedule's exact ON/OFF command strings can be allowed through the command gate even without a completed external handshake.
 
@@ -2796,7 +2852,8 @@ Commands are listed alphabetically. When a command has different meanings on dif
 | `SA=+<ms>` / `SA=-<ms>` | Adjust pause time of the actively playing script. | [Adjust Script Timing](#adjust-script-timing) |
 | `SA=<name>,+<ms>` / `SA=<name>,-<ms>` | Adjust total pause time of a named saved script. | [Adjust Script Timing](#adjust-script-timing) |
 | `SD=<name>` | Delete a saved firmware script. | [Delete a Saved Script](#delete-a-saved-script) |
-| `SP0` | Stop script playback. | [Stop Playback](#stop-playback) |
+| `SP0` | Stop all active script playback. | [Stop Playback](#stop-playback) |
+| `SP0=<name>` | Stop only the named active script (S3 rev 356+). | [Stop Playback](#stop-playback) |
 | `SP1=<name>` | Play a saved script once. | [Play Once](#play-once) |
 | `SPR=<name>` | Repeat a saved script. | [Repeat Playback](#repeat-playback) |
 | `SR` | Start script recording. | [Start Recording](#start-recording) |
