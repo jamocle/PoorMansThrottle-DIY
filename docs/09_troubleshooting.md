@@ -162,12 +162,12 @@ Firmware 3.3 adds SD-backed recording and playback using `SR`, `SR0`, `SRX`, `SR
 
 | Check | Action |
 |---|---|
-| Script state | Send `SS?` and confirm whether the device reports `A:SS=IDLE`, `A:SS=REC`, `A:SS=SAVE`, `A:SS=PLAY`, or `A:SS=REPEAT` |
+| Script state | In Throttle/Module/Turbine mode send `SS?` (normal Controller mode rejects it) and confirm whether the device reports `A:SS=IDLE`, `A:SS=REC`, `A:SS=SAVE`, `A:SS=PLAY`, or `A:SS=REPEAT` |
 | Pending save | `A:SS=SAVE` means recording has already stopped and is waiting to be saved with `SR=<name>` or discarded with `SRX` |
 | SD availability | Confirm the device has an active PMT SD filesystem; SD-backed script operations return `ERR:SD` when storage is unavailable |
 | Script name | Use 1–16 base-name characters from `a-z`, `0-9`, `_`, or `-`; `.pmt` is optional in the command |
 | File location | Firmware scripts are stored as `/scripts/<name>.pmt` |
-| Playback content | Firmware `.pmt` files may contain valid recordable device-control commands, blank lines, `PAUSE` lines, and—on supported ESP32-S3 PoorMansThrottle firmware 4.0.18+—`IF` / `ELSE IF` / `ELSE` / `END` conditional blocks |
+| Playback content | Current firmware scripts may contain valid recordable controls (including `RT` and accepted `RY` relays), blank lines, fixed pauses, list/iteration blocks, script-local `REPEAT`, and conditional blocks in Classic and S3 PoorMansThrottle. PMTPlayer can resolve audio-length pauses and supported per-play AC gain. |
 | App vs firmware scripts | The app's Run Script page is a separate app-side scripting mechanism; app-only directives are not valid firmware `.pmt` lines |
 
 ### Common Script Errors
@@ -181,23 +181,23 @@ Firmware 3.3 adds SD-backed recording and playback using `SR`, `SR0`, `SRX`, `SR
 | `ERR:DELETE` | `SD=<name>` found the script but the filesystem could not delete it. Check card health and filesystem access. |
 | `ERR:FULL` | The in-memory recording exceeded the 32 KiB firmware script limit. Make the recording shorter or reduce the number of recorded commands. |
 | `ERR:READ` | The script file could not be read completely. Check card/filesystem integrity. |
-| `ERR:SIZE` | The `.pmt` file is larger than the 32 KiB playback limit. |
+| `ERR:SIZE` | The file or adjusted script exceeds 32 KiB; `SA` also rejects scripts containing `EACH`. |
 | `ERR:EMPTY` | The saved script contains no executable content. Record at least one eligible control command before saving. |
-| `ERR:SCRIPT` | The `.pmt` file contains invalid script syntax for that firmware image. This includes an invalid `PAUSE` or recordable control command and, on firmware with conditional branching, malformed `IF` / `ELSE IF` / `ELSE` / `END` structure, an invalid boolean expression/token/operator, unbalanced parentheses, or nesting deeper than 16 `IF` levels. |
+| `ERR:SCRIPT` | Invalid static script syntax, command, REPEAT count, conditional expression, or list/iteration structure. |
+| `ERR:NO SCRIPT` | REPEAT was sent as an ordinary command; it belongs inside a saved firmware script. |
+| `ERR:MEM` | Firmware could not reserve script buffer memory. If repeated, collect diagnostics and investigate memory pressure. |
+| `ERR:BUSY` | Recording, pending save, incompatible playback or another operation prevents the request. On S3 a compatible different script can start while another plays. |
+| `ERR:STATE` | Invalid state transition (e.g. named stop when that script is not active, or save while neither recording nor pending save). |
 
-For firmware 4.0.18 conditional scripts, also check:
+For current firmware scripts, also check:
 
-* Conditional keywords, boolean tokens, and operators are case-insensitive.
-* Valid boolean tokens are `FORWARD`, `REVERSE`, `NEUTRAL`, and `MOVING`.
-* Valid operators are `NOT`, `AND`, and `OR`; parentheses are supported.
-* Every `IF` must have a matching `END`.
-* A block may have zero or more `ELSE IF` clauses and at most one final `ELSE`.
-* `ELSE IF` cannot appear after `ELSE`.
-* Conditional blocks may nest to 16 `IF` levels.
-* Conditions may be used by both Throttle and Non-Throttle scripts. Merely reading a throttle-state boolean does not classify a script as Throttle; a throttle-control command anywhere in the script does.
-| `ERR:MEM` | Firmware could not reserve the required script buffer memory. Reboot and retry; if it repeats, investigate memory pressure. |
-| `ERR:BUSY` | Recording, pending save (`SAVE`), or playback is active. Use `SS?`; stop playback with `SP0`, or resolve `SAVE` with `SR=<name>` / `SRX`, before starting/deleting another script. |
-| `ERR:STATE` | The requested state transition is invalid, such as `SP0` while idle, `SR0` when not recording, `SRX` when not in `SAVE`, or `SR=<name>` when neither recording nor `SAVE` is active. |
+* Conditional keywords and operators are case-insensitive; use FORWARD, REVERSE, NEUTRAL, MOVING, NOT, AND, OR and balanced parentheses.
+* Every IF or EACH block needs a matching END; ELSE IF and ELSE apply only to IF. The combined block nesting limit is 16.
+* REPEAT n means n additional passes, REPEAT means indefinite, and REPEAT 0 finishes the current pass. Launch mode can be overridden only from within the executing script.
+* SA=+/-ms or SA=name,+/-ms adjusts eligible pauses; scripts containing EACH must be edited instead.
+* On S3 use SP0=name to stop just one active script; SP0 stops all playback. Neither is a substitute for stopping locomotive motion.
+* CV50=1 (default) suppresses grace shutdown during active automation; normal grace policy applies when CV50=0.
+* RT returns boot runtime and can be recorded; direct queries during playback remain available, but firmware playback suppresses individual replies.
 
 ### Recording Timing Does Not Look Right
 

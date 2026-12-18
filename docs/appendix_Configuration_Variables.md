@@ -1,6 +1,6 @@
 # Poor Man's Throttle (PMT) – CV Configuration Reference
 
-**Firmware Version:** 4.0.17
+**Firmware Version:** 5.0.0 rev362
 **Platform:** ESP32 PMT device firmware: Throttle / Controller, Module, and Turbine
 
 ---
@@ -19,7 +19,7 @@ Most CV values are persisted in ESP32 non-volatile storage, so they survive powe
 
 # Device Scope
 
-PMT firmware 4.0.18 is shared across more than one device type. Some CVs are shared, while others only apply to a specific firmware image or operating mode.
+PMT firmware 5.0.0 is shared across more than one device type. Some CVs are shared, while others only apply to a specific firmware image or operating mode.
 
 `PoorMansThrottle` supports two persisted operating modes selected by `CV19`: **Throttle** (`CV19=1`) and **Controller** (`CV19=2`). Controller mode uses the same PoorMansThrottle CV command namespace and the same normal app CV Backup profile. It does not provide locomotive motor-control runtime behavior: locomotive motor commands are rejected and unsolicited locomotive hardware-state notifications are suppressed.
 
@@ -413,6 +413,7 @@ CV47 is implemented by **PoorMansThrottle firmware** and can be queried, stored,
 * `CV47=0` selects **Simple** feather braking.
 * `CV47=1` selects **Realistic** feather braking and is the default.
 * Plain `B`, `B0`, and `S` continue to use their normal stop/brake handlers rather than the feather-brake model selected by CV47.
+* With realistic braking active, an accepted external motion or nonzero feather-brake change can emit `A:EQ F50 B35 M17` after the ACK. This is the predicted modeled equilibrium, not measured speed. See the command protocol reference.
 * An explicitly persisted `CV47=0` remains Simple. A throttle with no stored CV47 uses the current default of `1`.
 
 ---
@@ -461,6 +462,8 @@ CV51 is implemented by **PoorMansThrottle firmware** and stores the enable state
 | 1 | `2` | `pmstop.pmt` | The prime mover stop sequence begins. |
 | 2 | `4` | `locstart.pmt` | The locomotive actually starts moving. |
 | 3 | `8` | `locstop.pmt` | The locomotive actually comes to a stop. |
+
+Event scripts initially launch once. From firmware 5.0.0 rev361, a saved script may override its own initial repeat policy with `REPEAT`, `REPEAT n`, or `REPEAT 0`; opposite-event cleanup is unchanged. No new CV is needed for this or for the `RT` boot-runtime query.
 
 The values are additive. For example, `CV51=5` enables `pmstart.pmt` (`1`) and `locstart.pmt` (`4`) while leaving the two stop scripts disabled.
 

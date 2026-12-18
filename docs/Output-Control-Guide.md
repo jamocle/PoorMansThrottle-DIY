@@ -1981,7 +1981,7 @@ For a repeating script named `christmas.pmt`, set:
 - Direction = BOTH if the script should not be direction-gated
 - Momentary = Off for a toggle button
 
-Use `SP1=christmas` instead for play-once. In this special S3 FW Command configuration, the OFF action stops **only Christmas**, not locomotive motion or all scripts. Firmware 5.0.0 revision 356 or later also allows the explicit OFF command `SP0=christmas`. Multiple independently named non-throttle scripts can coexist; at most one throttle script can run. Starting a second throttle script is rejected rather than replacing the first. The revised S3 command gate in revision 356 permits safe non-throttle functions while the throttle script is running.
+Use `SP1=christmas` instead for the initial play-once policy. A saved file can override the launch mode using script-only REPEAT directives (rev361+). In this special S3 FW Command configuration, the OFF action stops **only Christmas**, not locomotive motion or all scripts. Firmware 5.0.0 revision 356 or later also allows the explicit OFF command `SP0=christmas`. Multiple independently named non-throttle scripts can coexist; at most one throttle script can run. Starting a second throttle script is rejected rather than replacing the first. The revised S3 command gate in revision 356 permits safe non-throttle functions while the throttle script is running.
 
 ### Run a firmware script without a firmware FX slot (S3 revision 356+)
 
@@ -1989,6 +1989,8 @@ Use the **APP Command** pattern:
 
 - ON Command = `SPR=christmas` (or `SP1=christmas` for play-once)
 - OFF Command = `SP0=christmas`
+
+Do not put REPEAT, REPEAT n or REPEAT 0 in APP or FW Command ON/OFF fields: those are external commands, while repeat overrides belong in the saved .pmt script. Use SP1 or SPR to launch and SP0=name for named stop on supported S3 firmware.
 
 Unlike a FW Command, APP Command sends its configured commands directly and does not use a firmware FX slot. Create a separate button with `SPR=smoke` and `SP0=smoke` to control Smoke independently. Both can run at the same time if non-throttle. Turning one off stops only that named script. Do not use standalone `SP0` for a per-script APP Command OFF action; it stops every active script. Standalone `S` is a locomotive stop, which also terminates the active throttle script on S3, but not unrelated non-throttle scripts.
 

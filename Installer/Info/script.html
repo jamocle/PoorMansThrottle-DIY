@@ -425,7 +425,7 @@
           <strong>Two different script systems:</strong>
           the app's Run Script page and firmware-resident <code>.pmt</code> playback are related tools, but they are not the same
           scripting engine. Firmware <code>.pmt</code> files use recordable device-control commands, pauses, list iteration
-          and conditional branching where supported. The following syntax describes current firmware 5.0.0 revision 358.
+          and conditional branching where supported. The following syntax describes current firmware 5.0.0 revision 362.
           List and fixed-pause support is shared; the PoorMansThrottle image supplies the state and audio adapters,
           while concurrent Throttle/Non-Throttle execution is an S3 capability. Script-only directives are written in the saved file, not sent as ordinary terminal commands.
         </div>
@@ -449,11 +449,11 @@
           </div>
           <div class="command-card">
             <strong><code>SP1=&lt;name&gt;</code></strong>
-            Play a saved firmware script once.
+            Play a saved firmware script once by default; the file may override this policy.
           </div>
           <div class="command-card">
             <strong><code>SPR=&lt;name&gt;</code></strong>
-            Play a saved firmware script repeatedly.
+            Play a saved firmware script repeatedly by default; the file may override this policy.
           </div>
           <div class="command-card">
             <strong><code>SP0</code></strong>
@@ -465,7 +465,7 @@
           </div>
           <div class="command-card">
             <strong><code>SS?</code></strong>
-            Query script state: <code>IDLE</code>, <code>REC</code>, <code>SAVE</code>, <code>PLAY</code>, or <code>REPEAT</code>.
+            Query script state: <code>IDLE</code>, <code>REC</code>, <code>SAVE</code>, <code>PLAY</code>, or <code>REPEAT</code>. For one active script, REPEAT indicates another pass is permitted; the final finite pass reports PLAY. S3 multiple active playbacks report aggregate PLAY. Controller mode rejects this query.
           </div>
           <div class="command-card">
             <strong><code>SD=&lt;name&gt;</code></strong>
@@ -493,15 +493,30 @@
           </div>
           <div class="command-card">
             <strong>Shared ESP-NOW relay</strong>
-            <code>RY=&lt;10-character-ID&gt;&lt;command&gt;</code>. A relayed motion command makes an S3 script Throttle; ordinary relayed audio/FX controls can remain Non-Throttle.
+            <code>RY=&lt;10-character-ID&gt;&lt;command&gt;</code>. Since rev362, an external relay is recorded once if the local send queue accepts it during recording; rejection is not recorded and delivery is not guaranteed. The payload is limited to 250 bytes; disabled ESP-NOW returns <code>ERR:CV16=0</code>. A relayed motion command makes an S3 script Throttle; ordinary relayed audio/FX controls can remain Non-Throttle.
           </div>
           <div class="command-card">
             <strong>Turbine / Module</strong>
             Turbine supports <code>F0..100</code>, <code>F0..100*</code>, <code>FQ100</code> and relay.
-            Module supports relay but has no module-specific recordable physical controls. Neither supplies locomotive boolean-state or audio-duration adapters.
+            Module supports relay but has no module-specific recordable physical controls. All shared images can record <code>RT</code>. Neither supplies locomotive boolean-state or audio-duration adapters.
           </div>
         </div>
         <p>Management commands in the previous section are sent outside the script. They are not recordable script-body controls.</p>
+
+        <h2 style="font-size:1.3rem; margin-top:26px;">Repeat override and boot runtime (rev361+)</h2>
+        <ul class="rule-list">
+          <li><code>REPEAT n</code> allows n additional passes (0–4294967295); <code>REPEAT 4</code> runs five total cycles, including the initial one.</li>
+          <li><code>REPEAT</code> repeats indefinitely; <code>REPEAT 0</code> finishes the current pass without another.</li>
+          <li>Either Play or Repeat may be overridden. The last executed directive wins, the finite budget does not refill on subsequent passes, and only this playback instance is affected.</li>
+          <li>Write these directives inside a saved firmware script. They are not recordable or valid direct Terminal, app-side script, or ON/OFF commands; direct dispatch returns <code>ERR:NO SCRIPT</code>. Invalid static counts return <code>ERR:SCRIPT</code>.</li>
+          <li><code>RT</code> is different: it is a shared, recordable query, returning e.g. <code>A:RT=00:02:31:45</code> (days:hours:minutes:seconds since boot). Days may exceed 99. Direct queries work during playback; replies from firmware-script execution are suppressed.</li>
+        </ul>
+        <pre><code>REPEAT 4
+FX1=1
+PAUSE 500
+FX1=0
+PAUSE 500</code></pre>
+        <p>This example uses a harmless mapped accessory and runs five full cycles regardless of the initial launch mode.</p>
 
         <h2 style="font-size:1.3rem; margin-top:26px;">Fixed and audio-length pauses</h2>
         <pre><code>PAUSE
@@ -551,7 +566,7 @@ END</code></pre>
 
         <h2 style="font-size:1.3rem; margin-top:26px;">Conditional branching in firmware scripts</h2>
         <p>
-          Conditional branching was introduced in firmware 4.0.18. Current PoorMansThrottle 5.0.0 revision 358 supplies the state adapter on Classic and S3.
+          Conditional branching was introduced in firmware 4.0.18. Current PoorMansThrottle 5.0.0 revision 362 supplies the state adapter on Classic and S3.
           On S3, both Throttle and Non-Throttle <code>.pmt</code> scripts can make decisions while they run. Conditional keywords, boolean tokens,
           and operators are case-insensitive.
         </p>

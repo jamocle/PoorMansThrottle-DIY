@@ -1,6 +1,6 @@
 # Poor Man's Throttle (PMT) – Command Protocol Reference
 
-**Firmware Version:** 4.0.18  
+**Firmware Version:** 5.0.0 rev362  
 **Platform:** ESP32 PMT device family: Throttle / Controller, Module, and Turbine
 
 ---
@@ -25,7 +25,7 @@ Detailed CV definitions, ranges, defaults, GPIO mappings, audio tuning, and func
 
 # Device Types Covered
 
-PMT firmware 4.0.18 uses a shared protocol foundation across more than one device type.
+PMT firmware 5.0.0 uses a shared protocol foundation across more than one device type.
 
 | Device type / mode | Purpose | Protocol scope |
 |---|---|---|
@@ -91,7 +91,7 @@ Command characteristics:
 | PoorMansThrottle CV commands | Yes | Yes | No | No |
 | Turbine CV commands | No | No | No | Yes |
 
-`*` The shared script-management command family is present in all three firmware images, but SD-backed operations require an **active PMT SD filesystem**. The set of device-specific recordable controls varies by firmware image. `RY=<10-character-mac><command>` is a shared recordable relay control; the generic Module image still has no module-specific physical recordable controls.
+`*` The shared script-management command family is present in all three firmware images, but SD-backed operations require an **active PMT SD filesystem**. The set of device-specific recordable controls varies by firmware image. `RY=<10-character-mac><command>` is a shared recordable relay control; `RT` is also shared and recordable; the generic Module image still has no module-specific physical recordable controls.
 
 `†` Controller mode accepts `A0` / `A1` and direct `?` / `??` queries, but it suppresses unsolicited locomotive `A:HW-*` state notifications because Controller mode has no locomotive motor state to stream.
 
@@ -133,6 +133,8 @@ A:NVS=315
 ```
 
 `A:NVS=<revision>` is the response to the shared `NVS?` configuration-revision query.
+
+`A:RT=DD:HH:MM:SS` reports boot runtime. `A:EQ <motion> B<brake> M<equilibrium>` is the modeled realistic feather-brake result, not a command or measured speed.
 
 Throttle audio analysis also emits command-generated `AR:` progress/result lines.
 
@@ -466,9 +468,11 @@ Behavior:
 
 * `CV16=1` must allow ESP-NOW operation on the sending device.
 * The destination field is exactly 10 Base36 characters.
-* The remainder of the line is the PMT command sent to the remote device.
+* The trimmed remainder of the line is the PMT command sent to the remote device (1–250 bytes).
+* If ESP-NOW is disabled, the sender returns `ERR:CV16=0`.
 * The sender returns `ACK:RY=...` only when the ESP-NOW transmission reports success; otherwise it returns `ERR`.
 * The relay sender does **not** receive the remote command's normal command reply over ESP-NOW. An `ACK:RY=...` confirms the ESP-NOW send operation, not a second application-level ACK from the remote command.
+* From rev362, during active recording, an externally submitted relay is captured once when accepted by the ESP-NOW send queue. Rejected/malformed/disabled/busy submissions, internally generated commands and playback are not captured. Recording is not a confirmation of eventual radio delivery or remote execution.
 * The remote payload is processed as an ordinary PMT command on the destination device.
 * ESP-NOW can operate without joining a Wi-Fi router. When normal Wi-Fi is disabled, firmware can keep only the minimum station-radio resources required by ESP-NOW.
 
@@ -723,6 +727,19 @@ Notes:
 
 * `T?` returns the firmware's current system-clock epoch.
 * When firmware establishes its clock, it applies the configured `CV14` offset to the UTC source epoch. Therefore the returned epoch represents the **CV14-adjusted firmware clock**, not an untouched raw UTC source value.
+
+---
+
+## Boot Runtime Query
+
+**Availability:** Shared, non-throttle; firmware 5.0.0 revision 361+. Send:
+
+```text
+RT
+A:RT=00:02:31:45
+```
+
+The reply is `A:RT=DD:HH:MM:SS`: elapsed time since the current boot, with at least two digits for days (days can exceed 99). It is monotonic, independent of the wall clock, CV14 and reconnection, and resets on reboot. It is recordable and can be queried during playback. A saved `RT` line is executed during firmware playback; that playback suppresses individual command replies. App-side scripts can send RT as an ordinary device query.
 
 ---
 
@@ -1189,7 +1206,7 @@ ACK:SP1
 Behavior:
 
 * Loads and validates the script from SD.
-* Runs the script once.
+* Initially runs the script once, unless an executed script-local `REPEAT` directive overrides the launch policy.
 * The file is loaded into memory and closed before playback begins.
 * Playback is non-blocking; `PAUSE` delays are serviced from the normal firmware loop.
 * On supported ESP32-S3 PoorMansThrottle firmware, when a non-throttle script reaches normal end-of-file, firmware stops the active audio/effect resources owned by that script before releasing the playback instance. This matches the owned-resource cleanup used when that non-throttle script is explicitly stopped.
@@ -1209,7 +1226,7 @@ ACK:SPR
 Behavior:
 
 * Loads and validates the script from SD.
-* Repeats from the beginning after the final line completes.
+* Initially repeats from the beginning after the final line completes; a script-local `REPEAT` directive may override this policy.
 * A trailing `PAUSE` recorded when the recording is stopped (`SR0`, or direct `SR=<name>`) is honored before the next repetition begins.
 * The single-script/throttle playback lane uses an absolute logical timeline. Normal command-processing time or loop jitter does not shift later pause deadlines, so small lateness does not accumulate as repeat-cycle drift. At a repeat boundary this lane rewinds the script content without resetting its logical timeline to the current time.
 * S3 non-throttle playback instances maintain independent pause deadlines; each positive pause is scheduled from its execution time.
@@ -1371,7 +1388,7 @@ A:SS=PLAY
 A:SS=REPEAT
 ```
 
-On S3, status is aggregate: exactly one repeating playback returns `A:SS=REPEAT`; two or more active playbacks return `A:SS=PLAY` even if all are repeating. This query does not identify individual active script names.
+For a single active script, `A:SS=REPEAT` means another pass is currently permitted; the final finite pass reports `A:SS=PLAY`. On S3, two or more active playbacks return aggregate `A:SS=PLAY` even if all are repeating. This query does not identify individual active script names.
 
 ## Delete a Saved Script
 
@@ -1407,6 +1424,8 @@ Firmware-resident `.pmt` scripts intentionally use a restricted command set:
 <recordable device control command>
 PAUSE [<milliseconds>]
 PAUSE AL<track>[+/-<milliseconds>]
+REPEAT
+REPEAT <n>
 LIST [<integer>,<integer>,...]
 EACH
   <script-body instructions with optional <ITEM> substitution>
@@ -1434,6 +1453,30 @@ PAUSE
 is also accepted and means 1000 ms.
 
 The maximum single parsed pause value is `2147483647` ms. `PAUSE 0` is valid. Very long recorded intervals can be split across multiple `PAUSE` lines.
+
+### Script-local repeat override (firmware 5.0.0 rev361+)
+
+| Saved instruction | Effect |
+|---|---|
+| `REPEAT n` | Allow n additional complete passes after the initial pass (e.g. `REPEAT 4` means five total passes). n is an unsigned decimal integer from 0 through 4294967295. |
+| `REPEAT` | Repeat indefinitely until stopped or another executed directive overrides it. |
+| `REPEAT 0` | Finish the current pass without starting another. |
+
+The launch command `SP1=<name>` or `SPR=<name>` selects the initial policy. A literal `REPEAT` instruction overrides that policy for this playback instance only; it can turn Play Once into repeat or Repeat into one pass. The last executed directive wins. Finite budgets do not refill on subsequent passes. Fresh playback starts a fresh budget. The saved file, other concurrent scripts and default launch mode are not rewritten. The directive is non-throttle; the other commands determine the script classification.
+
+For example, on a harmless mapped accessory:
+
+```text
+REPEAT 4
+FX1=1
+PAUSE 500
+FX1=0
+PAUSE 500
+```
+
+Both Play and Repeat launch modes run five full cycles. `REPEAT 0` does not stop the current pass, the locomotive, or another script.
+
+These case-insensitive directives are interpreter-only, not recordable device commands. An authorized direct command that reaches the runtime handler returns `ERR:NO SCRIPT`, even if another script is running. Do not send them from Terminal, app-side scripts, FW Command or scheduled direct commands. Invalid static counts (negative, fractional, overflow or extra tokens) fail script validation with `ERR:SCRIPT`; an invalid dynamically substituted instruction stops the affected instance.
 
 ### Audio-length pauses
 
@@ -1475,7 +1518,7 @@ END
 
 ### Conditional branching
 
-Firmware 4.0.18 introduced conditional branching on supported ESP32-S3 PoorMansThrottle firmware. In the current 5.0.0 revision 358 source, the PoorMansThrottle image supplies the boolean adapter for both Classic and S3. On S3, both Throttle and Non-Throttle `.pmt` scripts can use the same syntax:
+Firmware 4.0.18 introduced conditional branching on supported ESP32-S3 PoorMansThrottle firmware. In current 5.0.0 firmware, the PoorMansThrottle image supplies the boolean adapter for both Classic and S3. On S3, both Throttle and Non-Throttle `.pmt` scripts can use the same syntax:
 
 ```text
 IF <boolean expression>
@@ -1529,6 +1572,8 @@ Firmware `.pmt` playback is **not** the same as the app's general-purpose termin
 
 ## Recordable Commands by Device
 
+`RT` is recordable on all script-capable images, regardless of device-specific physical controls.
+
 ### Throttle
 
 The current PoorMansThrottle classifier accepts:
@@ -1547,6 +1592,7 @@ AC1..9999=0/1
 AC1..9999=1;<offset>
 ACR1..9999=0/1
 RY=<10-character-mac><command>
+RT
 ```
 
 ### Controller
@@ -1559,11 +1605,12 @@ AC1..9999=0/1
 AC1..9999=1;<offset>
 ACR1..9999=0/1
 RY=<10-character-mac><command>
+RT
 ```
 
 The optional `AC...=1;<offset>` form is recordable and Non-Throttle; it requires independent per-request gain support in PMTPlayer. See [One-shot custom audio](#one-shot-custom-audio). Throttle and Controller mode share this syntax.
 
-`RY=` is a shared recordable relay control. The complete original relay line is stored in the `.pmt` script. On playback, the saved `RY=` line is re-entered through the normal command path and performs the ESP-NOW relay again.
+`RY=` is a shared recordable relay control. From rev362, the complete original externally submitted relay line is stored once if the send queue accepts it while recording; immediate rejection is not recorded, and queue acceptance does not guarantee remote delivery. On playback, the saved `RY=` line is re-entered through the normal command path and performs the ESP-NOW relay again.
 
 `N` is recordable as a throttle control command. During playback, Neutral uses the same latched semantics as a live command: the first `N` enters Neutral, subsequent F/R/FQ/RQ commands can update the deferred propulsion request while traction remains disconnected, and the next `N` releases Neutral.
 
@@ -1576,11 +1623,12 @@ F0..100
 F0..100*
 FQ100
 RY=<10-character-mac><command>
+RT
 ```
 
 ### Module
 
-The generic Module firmware has no module-specific physical control commands classified as recordable, but the shared `RY=<10-character-mac><command>` relay control is recordable. A recording with no eligible controls still produces an empty script and later playback returns `ERR:EMPTY`.
+The generic Module firmware has no module-specific physical control commands classified as recordable, but the shared `RY=<10-character-mac><command>` relay control and `RT` query are recordable. A recording with no eligible controls still produces an empty script and later playback returns `ERR:EMPTY`.
 
 ## Playback Command Gating
 
@@ -1623,7 +1671,7 @@ The locomotive `S` command has origin-sensitive behavior:
 
 `G0` and `G1` control runtime grace-shutdown state; they do not pause the script timeline:
 
-* `G1` enables grace shutdown only when the configured grace duration is non-zero. On Throttle firmware, `CV49=0` remains authoritative and `G1` leaves grace disabled. If a disconnect starts a grace countdown, script playback continues during that countdown.
+* `G1` enables grace shutdown only when the configured grace duration is non-zero. On Throttle firmware, `CV49=0` remains authoritative and `G1` leaves grace disabled. With `CV50=0`, if a disconnect starts a grace countdown, script playback continues during that countdown. The default `CV50=1` suppresses grace shutdown while automation is active.
 * Reconnection before expiry cancels the countdown and the script continues normally.
 * Actual grace expiry stops active script playback, then the firmware continues with its existing grace-expiry shutdown behavior.
 * `G0` disables grace shutdown and clears an active grace countdown. `G0` does not stop the script.
@@ -1644,7 +1692,8 @@ The locomotive `S` command has origin-sensitive behavior:
 | `ERR:READ` | Script file could not be read completely |
 | `ERR:SIZE` | Script file or adjusted script result exceeds the 32 KiB limit; also returned when an otherwise eligible `SA` adjustment targets a script containing `EACH` |
 | `ERR:EMPTY` | Script contains no executable content |
-| `ERR:SCRIPT` | Script contains an invalid line or unsupported command |
+| `ERR:SCRIPT` | Script contains an invalid line or unsupported command (including malformed static REPEAT or list/conditional structure) |
+| `ERR:NO SCRIPT` | REPEAT-family command reached the runtime handler outside the active firmware interpreter |
 | `ERR:DELETE` | Script file could not be deleted |
 
 ## BLE Command-Length Constraint
@@ -1904,6 +1953,7 @@ Notes:
 * Plain `B` keeps the normal brake-stop behavior and does not use CV48.
 * `B1..B100` feather-brake behavior is selected by `CV47`: `0` = Simple, `1` = Realistic. The default is `1`.
 * `B0` releases the active variable brake.
+* With CV47=1 and an active nonzero realistic feather brake, accepted external F/R/FQ/RQ or nonzero B changes can emit a second line after the ACK, for example `ACK:B35` followed by `A:EQ F50 B35 M17`. This reports the remembered motion command (or STOP), brake setting and predicted modeled equilibrium M, not measured speed or a new target. Simple mode, plain B, B0, S and internal script playback do not emit this result.
 
 ---
 
@@ -2831,6 +2881,8 @@ Command-generated configuration state line:
 | Line | Meaning |
 |---|---|
 | `A:NVS=<revision>` | Persistent 32-bit CV/NVS configuration revision returned by `NVS?` |
+| `A:RT=DD:HH:MM:SS` | Elapsed time since current boot |
+| `A:EQ F50 B35 M17` | Example of modeled realistic feather-brake equilibrium response |
 
 Command-generated script status lines:
 
@@ -2839,8 +2891,8 @@ Command-generated script status lines:
 | `A:SS=IDLE` | Script service is idle |
 | `A:SS=REC` | Recording is active |
 | `A:SS=SAVE` | Recording has stopped and is waiting to be named/saved or discarded |
-| `A:SS=PLAY` | One-shot playback is active |
-| `A:SS=REPEAT` | Repeating playback is active |
+| `A:SS=PLAY` | Playback active without another permitted pass, or S3 aggregate multiple playbacks |
+| `A:SS=REPEAT` | One playback active with another pass permitted |
 
 Command-generated audio-analysis lines:
 
@@ -2916,6 +2968,7 @@ Commands are listed alphabetically. When a command has different meanings on dif
 | `PS?` | Query persist-only CV staging mode. | [Query staging mode](#query-staging-mode) |
 | `R<n>` | Ramp reverse locomotive throttle, 0–100. | [Motion Commands](#motion-commands) |
 | `RQ<n>` | Quick-ramp reverse locomotive throttle, 0–100. | [Motion Commands](#motion-commands) |
+| `RT` | Query elapsed boot runtime; recordable. | [Boot Runtime Query](#boot-runtime-query) |
 | `RY=<mac><command>` | Relay an ordinary PMT command over ESP-NOW to the specified 10-character compact address. | [Relay a PMT Command Over ESP-NOW](#relay-a-pmt-command-over-esp-now) |
 | `S` | Quick-stop locomotive throttle. | [Stop and Brake](#stop-and-brake) |
 | `SA=+<ms>` / `SA=-<ms>` | Adjust pause time of the actively playing script. | [Adjust Script Timing](#adjust-script-timing) |
@@ -2923,8 +2976,8 @@ Commands are listed alphabetically. When a command has different meanings on dif
 | `SD=<name>` | Delete a saved firmware script. | [Delete a Saved Script](#delete-a-saved-script) |
 | `SP0` | Stop all active script playback. | [Stop Playback](#stop-playback) |
 | `SP0=<name>` | Stop only the named active script (S3 rev 356+). | [Stop Playback](#stop-playback) |
-| `SP1=<name>` | Play a saved script once. | [Play Once](#play-once) |
-| `SPR=<name>` | Repeat a saved script. | [Repeat Playback](#repeat-playback) |
+| `SP1=<name>` | Initially play a saved script once; file can override repetition. | [Play Once](#play-once) |
+| `SPR=<name>` | Initially repeat a saved script; file can override repetition. | [Repeat Playback](#repeat-playback) |
 | `SR` | Start script recording. | [Start Recording](#start-recording) |
 | `SR0` | Stop script recording and await save/discard. | [Stop Recording and Wait for a Name](#stop-recording-and-wait-for-a-name) |
 | `SR=<name>` | Save a recorded script under a name. | [Save the Recording](#save-the-recording) |
@@ -2948,6 +3001,7 @@ These tokens belong in saved firmware `.pmt` files, not in ordinary device comma
 | --- | --- |
 | `PAUSE` / `PAUSE <ms>` | Wait 1000 ms or the specified number of milliseconds. |
 | `PAUSE AL<track>[+/-<ms>]` | Wait for the resolved audio duration with optional millisecond adjustment. |
+| `REPEAT` / `REPEAT n` / `REPEAT 0` | Override repetition for the active script only. |
 | `LIST [<values>]` | Define the current integer list. |
 | `EACH` / `EACH RANDOM` | Traverse every entry in order or in a shuffled order. |
 | `<ITEM>` | Substitute the current list entry inside a loop. |

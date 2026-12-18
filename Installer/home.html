@@ -7076,7 +7076,7 @@ CV16=0</code></pre>
             </ul>
 
             <p class="note">
-              A successful relay transmission returns an <code>ACK:RY=...</code> response.
+              A successful relay transmission returns an <code>ACK:RY=...</code> response. This confirms the radio send, not remote application execution. From firmware rev362, externally submitted relays are recorded once when accepted by the local send queue during active recording. A rejected relay is not captured; the remote payload is limited to 250 bytes.
             </p>
 
             <p class="note note-strong">
@@ -7147,7 +7147,7 @@ CV16=0</code></pre>
             </p>
 
             <p class="note">
-              The documented recording system is <strong>time-based</strong>: you teach PMT the movement and timing by operating the trolley. This workflow does not describe using end-of-track position sensors.
+              For a limited demonstration, edit the saved script and add <code>REPEAT 4</code> to run five full cycles, or <code>REPEAT 0</code> to finish after the current pass (firmware rev361+). This overrides the initial Play/Repeat selection. The documented recording system is <strong>time-based</strong>: you teach PMT the movement and timing by operating the trolley. This workflow does not describe using end-of-track position sensors.
             </p>
 
             <p class="note note-strong">
@@ -7369,12 +7369,22 @@ D00*</code></pre>
 
             <p class="note">
               They are line-oriented and may contain supported device-control commands, pauses, conditional branches and list iteration.
-              Firmware 5.0.0 revision 358 supports the syntax below. List iteration is part of the shared script engine, including single-script firmware;
+              Firmware 5.0.0 revision 362 supports the syntax below. List iteration is part of the shared script engine, including single-script firmware;
               conditional branching is available in the PoorMansThrottle image (Classic and S3), which supplies the locomotive state tests.
               Concurrent Throttle/Non-Throttle playback is an S3 PoorMansThrottle capability. Only commands supported by the active device image and mode can execute.
-              Script-only directives such as <code>LIST</code>, <code>EACH</code> and <code>PAUSE</code> are entered in a saved <code>.pmt</code> file, not sent as ordinary device commands.
+              Script-only directives such as <code>LIST</code>, <code>EACH</code>, <code>REPEAT</code> and <code>PAUSE</code> are entered in a saved <code>.pmt</code> file, not sent as ordinary device commands.
             </p>
 
+            <p class="note">
+              <strong>Script-local repeat (rev361+)</strong>
+            </p>
+            <ul>
+              <li><code>REPEAT 4</code> means four additional passes, five total. Counts are unsigned decimal integers from 0 to 4294967295.</li>
+              <li><code>REPEAT</code> repeats indefinitely; <code>REPEAT 0</code> completes the current pass and does not repeat.</li>
+              <li>A saved instruction can override either Play or Repeat launch mode, applies only to its own running script, and does not renew its finite budget every pass. The last executed directive wins.</li>
+              <li>Direct REPEAT returns <code>ERR:NO SCRIPT</code>; invalid static instructions return <code>ERR:SCRIPT</code>. Do not record it or send it as an app-side or FW Command instruction.</li>
+              <li><code>RT</code> is a recordable shared device query, e.g. <code>A:RT=00:02:31:45</code>. A direct query can run during playback; firmware playback suppresses its individual reply.</li>
+            </ul>
             <p class="note">
               <strong>Firmware conditional branching</strong>
             </p>
@@ -8241,6 +8251,7 @@ ACR7=0</code></pre>
               <tbody>
                 <tr><td><code>V</code></td><td>Show the firmware version</td></tr>
                 <tr><td><code>VV</code></td><td>Show the exact firmware build</td></tr>
+                <tr><td><code>RT</code></td><td>Elapsed time since boot, e.g. A:RT=00:02:31:45 (days may exceed 99); recordable</td></tr>
                 <tr><td><code>C?</code></td><td>Show connection status</td></tr>
                 <tr><td><code>IP?</code></td><td>Show the device's IP address</td></tr>
                 <tr><td><code>F25</code></td><td>Throttle: move forward toward 25% speed</td></tr>
@@ -8248,12 +8259,12 @@ ACR7=0</code></pre>
                 <tr><td><code>N</code></td><td>Throttle: toggle Neutral. The locomotive coasts to zero without braking; throttle commands can still change the deferred demand until <code>N</code> is sent again.</td></tr>
                 <tr><td><code>S</code></td><td>Quick stop</td></tr>
                 <tr><td><code>B</code></td><td>Brake stop</td></tr>
-                <tr><td><code>B25</code></td><td>Apply a variable brake amount</td></tr>
+                <tr><td><code>B25</code></td><td>Apply a variable brake amount. With active realistic braking (CV47=1), an accepted external change can also return <code>A:EQ F50 B35 M17</code>: predicted modeled equilibrium, not measured speed.</td></tr>
                 <tr><td><code>FX3=1</code></td><td>Turn Output/FX 3 on</td></tr>
                 <tr><td><code>FX3=0</code></td><td>Turn Output/FX 3 off</td></tr>
                 <tr><td><code>CV33?</code></td><td>Query CV33</td></tr>
                 <tr><td><code>CV33=65</code></td><td>Set CV33 to 65</td></tr>
-                <tr><td><code>SS?</code></td><td>Check automation/script status</td></tr>
+                <tr><td><code>SS?</code></td><td>Check automation/script status (normal Controller mode rejects this query; final finite pass reports PLAY)</td></tr>
                 <tr><td><code>SP0</code></td><td>Stop all active firmware scripts</td></tr>
                 <tr><td><code>SP0=&lt;name&gt;</code></td><td>Stop only the named active firmware script (S3 revision 356+)</td></tr>
               </tbody>

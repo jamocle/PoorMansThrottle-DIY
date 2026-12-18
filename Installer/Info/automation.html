@@ -262,7 +262,7 @@
             <span class="label green">REPEAT</span>
             <h3>Run it again and again</h3>
             <p>
-              Play the automation once, or let it repeat continuously for unattended, predictable operation.
+              Choose Play Once or Repeat as the starting policy. From firmware 5.0.0 rev361, the saved script can override either choice: REPEAT 4 runs five total cycles, REPEAT repeats indefinitely, and REPEAT 0 finishes the current pass.
             </p>
           </article>
 
@@ -286,7 +286,7 @@
             <span class="label">BRANCH</span>
             <h3>Make decisions while the script runs</h3>
             <p>
-              Firmware 4.0.18 introduced nested <code>IF</code> / <code>ELSE IF</code> / <code>ELSE</code> / <code>END</code> branching. Current PoorMansThrottle 5.0.0 revision 358 supplies the boolean-state adapter on Classic and S3. Conditions can test <code>FORWARD</code>, <code>REVERSE</code>, <code>NEUTRAL</code>, and <code>MOVING</code> using <code>NOT</code>, <code>AND</code>, <code>OR</code>, and parentheses.
+              Firmware 4.0.18 introduced nested <code>IF</code> / <code>ELSE IF</code> / <code>ELSE</code> / <code>END</code> branching. Current PoorMansThrottle 5.0.0 revision 362 supplies the boolean-state adapter on Classic and S3. Conditions can test <code>FORWARD</code>, <code>REVERSE</code>, <code>NEUTRAL</code>, and <code>MOVING</code> using <code>NOT</code>, <code>AND</code>, <code>OR</code>, and parentheses.
             </p>
           </article>
         </div>
@@ -366,7 +366,7 @@
             <span class="label">TIMED EFFECTS</span>
             <h3>Build a show, not just a movement</h3>
             <p>
-              Use repeatable command timing to coordinate actions into a predictable routine — ideal for demonstrations, scenes, and layout effects. Recorded <code>RY=&lt;id&gt;&lt;command&gt;</code> actions can also relay a step to another PMT device over ESP-NOW.
+              Use repeatable command timing to coordinate actions into a predictable routine — ideal for demonstrations, scenes, and layout effects. Recorded <code>RY=&lt;id&gt;&lt;command&gt;</code> actions can also relay a step to another PMT device over ESP-NOW. From rev362, an external relay is recorded only when accepted by the local send queue; this does not confirm remote execution.
             </p>
           </article>
         </div>
@@ -411,7 +411,7 @@
             <div class="step-number">4</div>
             <div>
               <h3>Monitor</h3>
-              <p>See whether automation is idle, playing, repeating, recording, or waiting to be saved.</p>
+              <p>See whether automation is idle, playing, repeating, recording, or waiting to be saved. The final finite pass reports Play; event scripts start once unless their file overrides repetition.</p>
             </div>
           </div>
 
@@ -573,7 +573,7 @@
         </div>
 
         <div class="version">
-          App 4.4.2 • Firmware 4.0.18
+          Firmware reference: 5.0.0 rev362
         </div>
       </div>
     </section>
