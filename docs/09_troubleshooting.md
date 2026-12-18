@@ -40,14 +40,6 @@ Do not troubleshoot a turbine or module as if it were an IBT-2 locomotive thrott
 
 ---
 
-# AI Troubleshooter
-
-The AI has access to the app and firmware behavior and is intended to help with Poor Man's Throttle troubleshooting.
-
-[AI Troubleshooter - **Check it out**](https://chatgpt.com/gpts/editor/g-69b6b9e2de288191b93ca08de865a365)
-
----
-
 # System Does Not Power On
 
 ### Possible Causes

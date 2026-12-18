@@ -176,7 +176,7 @@
 
           <p class="subhead">
             Use this page to install the latest firmware, download the mobile app, open documentation,
-            watch build videos, and get help from Wigand, the PMT AI assistant.
+            and watch build videos.
           </p>
 
           <div class="hero-meta">
@@ -7368,8 +7368,11 @@ D00*</code></pre>
             <pre><code>/scripts/&lt;name&gt;.pmt</code></pre>
 
             <p class="note">
-              They are line-oriented and may contain supported firmware control commands together with <code>PAUSE</code> commands.
-              On supported ESP32-S3 PoorMansThrottle firmware 4.0.18+, both Throttle and Non-Throttle scripts may also contain nested conditional branches.
+              They are line-oriented and may contain supported device-control commands, pauses, conditional branches and list iteration.
+              Firmware 5.0.0 revision 358 supports the syntax below. List iteration is part of the shared script engine, including single-script firmware;
+              conditional branching is available in the PoorMansThrottle image (Classic and S3), which supplies the locomotive state tests.
+              Concurrent Throttle/Non-Throttle playback is an S3 PoorMansThrottle capability. Only commands supported by the active device image and mode can execute.
+              Script-only directives such as <code>LIST</code>, <code>EACH</code> and <code>PAUSE</code> are entered in a saved <code>.pmt</code> file, not sent as ordinary device commands.
             </p>
 
             <p class="note">
@@ -7385,7 +7388,7 @@ ELSE
 END</code></pre>
 
             <p class="note">
-              <code>ELSE IF</code> and <code>ELSE</code> are optional, and conditional blocks may nest to 16 <code>IF</code> levels.
+              <code>ELSE IF</code> and <code>ELSE</code> are optional, and <code>IF</code> and <code>EACH</code> share a limit of 16 nested block levels.
               Conditional keywords, boolean tokens, and operators are case-insensitive.
             </p>
 
@@ -7426,7 +7429,7 @@ END</code></pre>
 
             <p class="note">
               Boolean expressions support <code>NOT</code>, <code>AND</code>, <code>OR</code>, and parentheses.
-              Precedence is parentheses first, then <code>NOT</code>, then <code>AND</code>, then <code>OR</code>.
+              Precedence is parentheses first, then <code>NOT</code>, then <code>AND</code>, then <code>OR</code>. Expression nesting (parentheses and unary <code>NOT</code>) has a separate limit of 32.
             </p>
 
             <pre><code>IF MOVING AND FORWARD
@@ -7439,12 +7442,50 @@ END</code></pre>
 
             <p class="note">
               Using <code>FORWARD</code>, <code>REVERSE</code>, <code>NEUTRAL</code>, or <code>MOVING</code> in a condition does not by itself make a script a Throttle script.
-              Classification is static: if any command anywhere in the script is a throttle-control command, even inside a branch that may not execute, the complete script is classified as Throttle. Otherwise it may remain Non-Throttle.
+              Classification is static: if any command anywhere in the script is a throttle-control command, even inside a branch that may not execute, the complete script is classified as Throttle.
+              Dynamic <code>AC</code>, <code>ACR</code> and <code>FX</code> templates remain Non-Throttle; other dynamic control templates are conservatively classified as Throttle.
+              List, loop, branch and pause directives do not by themselves claim the Throttle lane.
             </p>
 
             <p class="note">
-              Each concurrently running Non-Throttle script keeps its own conditional nesting state. Invalid structures or expressions—such as a missing or unmatched <code>END</code>, duplicate <code>ELSE</code>, <code>ELSE IF</code> after <code>ELSE</code>, unknown tokens/operators, unbalanced parentheses, or more than 16 nested <code>IF</code> levels—are rejected as <code>ERR:SCRIPT</code>.
+              Each concurrently running Non-Throttle script keeps its own conditional nesting state. Invalid structures or expressions—such as a missing or unmatched <code>END</code>, duplicate <code>ELSE</code>, <code>ELSE IF</code> after <code>ELSE</code>, unknown tokens/operators, unbalanced parentheses, or more than 16 combined nested <code>IF</code>/<code>EACH</code> levels—are rejected as <code>ERR:SCRIPT</code>.
             </p>
+
+            <p class="note">
+              <strong>List-based automation: LIST, EACH, EACH RANDOM, &lt;ITEM&gt; and END (firmware 5.0.0)</strong>
+            </p>
+
+            <p class="note">
+              Use <code>LIST [5001,5002,5003]</code> to define values. <code>EACH</code> executes its block once for every list entry in the original order.
+              <code>EACH RANDOM</code> shuffles the order and still visits every entry once per traversal. The token <code>&lt;ITEM&gt;</code> is replaced by the current entry before the resulting command is validated and executed.
+            </p>
+
+            <pre><code>LIST [5001,5002,5003]
+EACH
+  AC&lt;ITEM&gt;=1
+  PAUSE AL&lt;ITEM&gt;
+END</code></pre>
+
+            <p class="note">
+              This plays three tracks in sequence, waiting for each track's duration before starting the next.
+              To play the same list in random order with a temporary volume offset:
+            </p>
+
+            <pre><code>LIST [5001,5002,5003]
+EACH RANDOM
+  AC&lt;ITEM&gt;=1;-25
+  PAUSE AL&lt;ITEM&gt;
+END</code></pre>
+
+            <ul>
+              <li>List entries are signed or unsigned whole-number text (including zero and leading zeros); duplicate entries are allowed. <code>LIST []</code> is valid and an empty list skips the loop body. A later <code>LIST</code> replaces the current list.</li>
+              <li>Define a list before executing <code>EACH</code>. A conditional branch that skips the list definition cannot supply a list to a later loop.</li>
+              <li>Use <code>&lt;ITEM&gt;</code> only inside <code>EACH</code>. Every occurrence is substituted, and the resolved instruction must obey the same command ranges and syntax as a literal instruction. Keywords and the item token are case-insensitive.</li>
+              <li>The shared <code>END</code> closes the innermost open block. <code>EACH</code> blocks cannot be nested inside one another; <code>IF</code> blocks can be used inside loops where supported. The combined block depth limit is 16.</li>
+              <li>Invalid static syntax prevents the script from starting (<code>ERR:SCRIPT</code>); an invalid dynamically substituted instruction stops the affected playback instance.</li>
+              <li>Every running script maintains its own list and iteration state. Repeating scripts restart that state on every pass; <code>EACH RANDOM</code> can produce a new shuffle on each traversal.</li>
+              <li><code>SA</code> timing adjustment does not support scripts containing <code>EACH</code>; an otherwise eligible adjustment returns <code>ERR:SIZE</code>. Edit the saved script instead.</li>
+            </ul>
 
             <p class="note">
               <strong>Fixed PAUSE</strong>
@@ -7502,7 +7543,10 @@ END</code></pre>
 PAUSE AL7-250</code></pre>
 
             <p class="note">
-              So <code>PAUSE AL7+500</code> waits for track 7's duration plus 500 ms.
+              So <code>PAUSE AL7+500</code> waits for track 7's duration plus 500 ms. Subtracting more than the track duration gives a zero-length pause;
+              the resolved delay must not exceed 2147483647 ms. These forms require a backend capable of resolving the track duration (PMTPlayer).
+              They wait for a calculated duration, not for an audio-completed event. Use <code>PAUSE AL&lt;ITEM&gt;</code> inside an iteration to look up the current track.
+              Timing adjustment with <code>SA</code> can rewrite resolved audio-length pauses as fixed numeric delays in scripts without <code>EACH</code>.
             </p>
 
             <p class="note">
@@ -7627,6 +7671,10 @@ S</code></pre>
                       <td>Start or retrigger custom one-shot audio.</td>
                     </tr>
                     <tr>
+                      <td><code>AC1..9999=1;&lt;offset&gt;</code></td>
+                      <td>Play one-shot audio with a temporary volume offset override from -100 to +100 (PMTPlayer).</td>
+                    </tr>
+                    <tr>
                       <td><code>AC1..9999=0</code></td>
                       <td>Stop the matching custom one-shot audio request.</td>
                     </tr>
@@ -7659,6 +7707,30 @@ FX3=0</code></pre>
 
             <p class="note">
               This remains a Non-Throttle script because none of its commands control locomotive movement.
+            </p>
+
+            <p class="note">
+              <strong>One-shot audio volume overrides</strong>
+            </p>
+            <pre><code>AC5001=1;-50
+AC5001=1;+25
+AC5001=1;0
+AC5001=1</code></pre>
+            <p class="note">
+              The explicit offset replaces the saved volume offset for this playback only (it is not added to the saved setting).
+              Without the semicolon parameter, the saved offset is used. The range is -100 through +100, with an optional plus sign.
+              This recordable command works in Throttle and Controller modes using PMTPlayer, and does not persist changes to the audio <code>.set</code> file.
+              <code>ACR</code> and <code>AC=0</code> accept no volume parameter; a backend without independent volume support rejects the override.
+            </p>
+
+            <p class="note">
+              <strong>Other firmware images</strong>
+            </p>
+            <p class="note">
+              Turbine scripts can use <code>F0..100</code>, <code>F0..100*</code> and <code>FQ100</code>, as well as the shared relay command.
+              Module scripts can use the shared relay command, but have no module-specific recordable physical-control commands.
+              Both share the fixed-pause and list syntax; neither provides the locomotive boolean-state or audio-duration adapter.
+              Controller mode uses the Throttle image's non-motion controls; local locomotive-motion commands are not supported.
             </p>
 
             <p class="note">
@@ -7796,9 +7868,23 @@ N</code></pre>
 
             <pre><code>FX
 AC
+AC&lt;track&gt;=1;&lt;offset&gt;
 ACR
 RY
-PAUSE</code></pre>
+PAUSE
+PAUSE AL&lt;track&gt;</code></pre>
+
+            <p class="note">
+              Both script categories can use the common control-flow syntax where supported:
+              <code>LIST</code>, <code>EACH</code>, <code>EACH RANDOM</code>, <code>&lt;ITEM&gt;</code>,
+              <code>IF</code>, <code>ELSE IF</code>, <code>ELSE</code>, and <code>END</code>.
+            </p>
+            <p class="note">
+              To manage saved scripts from the app or Terminal, use <code>SR</code>, <code>SR0</code>, <code>SR=&lt;name&gt;</code>, <code>SRX</code>,
+              <code>SP1=&lt;name&gt;</code>, <code>SPR=&lt;name&gt;</code>, <code>SP0</code>, <code>SP0=&lt;name&gt;</code>,
+              <code>SA</code>, <code>SD=&lt;name&gt;</code> and <code>SS?</code> where supported. These are management commands, not recordable script-body commands.
+              On S3, <code>SP0</code> stops all active scripts and <code>SP0=&lt;name&gt;</code> stops only the named script; neither is a locomotive-stop command.
+            </p>
 
             <p class="note note-strong">
               More information:
@@ -8168,7 +8254,8 @@ ACR7=0</code></pre>
                 <tr><td><code>CV33?</code></td><td>Query CV33</td></tr>
                 <tr><td><code>CV33=65</code></td><td>Set CV33 to 65</td></tr>
                 <tr><td><code>SS?</code></td><td>Check automation/script status</td></tr>
-                <tr><td><code>SP0</code></td><td>Stop a running automation/script</td></tr>
+                <tr><td><code>SP0</code></td><td>Stop all active firmware scripts</td></tr>
+                <tr><td><code>SP0=&lt;name&gt;</code></td><td>Stop only the named active firmware script (S3 revision 356+)</td></tr>
               </tbody>
             </table>
             </div>
@@ -8259,38 +8346,6 @@ ACR7=0</code></pre>
             </p>
           </div>
         </details>
-      </div>
-    </details>
-
-    <details class="section" open data-section-url="ai-assistant">
-      <summary>
-        <span class="section-title">
-          <img src="ai.png" alt="" class="section-icon" />
-          <span>AI Assistant</span>
-        </span>
-      </summary>
-
-      <div class="section-content">
-        <div class="card">
-          <div class="card-header">
-            <div>
-              <div class="card-kicker">Guided help</div>
-              <h3>Ask Wigand, the PMT assistant, anything about Poor Man's Throttle.</h3>
-            </div>
-          </div>
-
-          <p class="note">
-            Get help with setup, troubleshooting, usage, and general Poor Man’s Throttle questions.
-          </p>
-
-          <div class="action-buttons">
-            <a class="app-link"
-              href="https://chatgpt.com/g/g-69b6b9e2de288191b93ca08de865a365-poor-man-s-throttle-troubleshooter"
-              target="_blank" rel="noopener noreferrer">
-              Open PMT AI Assistant
-            </a>
-          </div>
-        </div>
       </div>
     </details>
 
@@ -9214,9 +9269,6 @@ ACR7=0</code></pre>
             <li><a class="doc-link"
                 href="https://jamocle.github.io/PoorMansThrottle-DIY/Installer/Info/getting-started-poor-mans-throttle.html" target="_blank"
                 rel="noopener noreferrer">Start Here - Start your Poor Man's Throttle journey</a></li>
-            <li><a class="doc-link"
-                href="https://chatgpt.com/g/g-69b6b9e2de288191b93ca08de865a365-poor-man-s-throttle-troubleshooter" target="_blank"
-                rel="noopener noreferrer">Wigand — your Poor Man's Throttle AI Assistant</a></li>
             <li><a class="doc-link" href="https://www.facebook.com/groups/poormansthrottleforum" target="_blank"
                 rel="noopener noreferrer">Poor Man's Throttle Forum</a></li>
             <li><a class="doc-link" href="https://www.facebook.com/profile.php?id=61584373474077" target="_blank"

@@ -1265,6 +1265,8 @@ Pause normalization:
 * If the script has no `PAUSE` lines at all, a positive adjustment adds the requested time as a trailing pause. A negative adjustment leaves the timing unchanged.
 * If an adjusted pause must exceed the maximum single parsed pause value, firmware splits it into multiple valid `PAUSE` lines.
 * The adjusted file must remain within the existing **32 KiB** script limit.
+* Scripts containing an `EACH` or `EACH RANDOM` block cannot be timing-adjusted with `SA`. After the normal state and content checks, the firmware rejects the adjustment with `ERR:SIZE`; edit the saved script manually instead.
+* A resolved audio-length pause (`PAUSE AL<track>[+/-<ms>]`) in an otherwise adjustable script is treated as a delay in milliseconds and may be rewritten as a fixed numeric `PAUSE` when the adjusted file is saved.
 
 Saving and active playback:
 
@@ -1403,8 +1405,25 @@ Firmware-resident `.pmt` scripts intentionally use a restricted command set:
 
 ```text
 <recordable device control command>
-PAUSE <milliseconds>
+PAUSE [<milliseconds>]
+PAUSE AL<track>[+/-<milliseconds>]
+LIST [<integer>,<integer>,...]
+EACH
+  <script-body instructions with optional <ITEM> substitution>
+END
+EACH RANDOM
+  <script-body instructions with optional <ITEM> substitution>
+END
+IF <boolean expression>
+  <script-body instructions>
+ELSE IF <boolean expression>
+  <script-body instructions>
+ELSE
+  <script-body instructions>
+END
 ```
+
+Brackets in the PAUSE forms indicate an optional argument; the square brackets surrounding LIST entries are literal. The conditional forms are supported by the PoorMansThrottle image, which supplies the boolean-state adapter. The list and fixed-pause engine is shared across script-capable firmware images. Concurrent Throttle/Non-Throttle playback is specific to S3 PoorMansThrottle.
 
 A bare:
 
@@ -1414,9 +1433,49 @@ PAUSE
 
 is also accepted and means 1000 ms.
 
-The maximum single parsed pause value is `2147483647` ms. Very long recorded intervals can be split across multiple `PAUSE` lines.
+The maximum single parsed pause value is `2147483647` ms. `PAUSE 0` is valid. Very long recorded intervals can be split across multiple `PAUSE` lines.
 
-On supported ESP32-S3 PoorMansThrottle firmware, firmware 4.0.18 adds conditional branching to both Throttle and Non-Throttle `.pmt` scripts:
+### Audio-length pauses
+
+```text
+PAUSE AL7
+PAUSE AL7+500
+PAUSE AL7-250
+```
+
+The track must be in the range `1..9999`; the active PMTPlayer audio backend must be able to resolve its duration (selected sound root, then alternate sound root). The optional signed millisecond adjustment adds or subtracts time. Subtraction is clamped to zero; an addition that exceeds `2147483647` ms is invalid. A missing/unresolvable track or invalid literal delay causes script validation to fail. If a dynamically substituted delay cannot be resolved during execution, playback of that instance stops. The pause is calculated from duration, not from an audio-completion signal.
+
+### List iteration (firmware 5.0.0)
+
+```text
+LIST [5001,5002,5003]
+EACH
+  AC<ITEM>=1
+  PAUSE AL<ITEM>
+END
+```
+
+The example plays each track once in the listed order, pausing for its audio duration. For a randomized playlist with a temporary volume offset:
+
+```text
+LIST [5001,5002,5003]
+EACH RANDOM
+  AC<ITEM>=1;-25
+  PAUSE AL<ITEM>
+END
+```
+
+* `LIST` defines comma-separated integer text, allowing an optional leading sign, zero, leading zeros and duplicate entries. Empty `LIST []` is valid. Fractional/nonnumeric entries and trailing commas are invalid. A subsequent executed `LIST` replaces the current list; an active traversal uses a snapshot.
+* `EACH` visits each entry in list order; `EACH RANDOM` shuffles and visits each entry once (not random selection with replacement). Duplicate entries remain separate visits. Empty lists skip the loop body. An executing `EACH` must have loaded a list; defining it in a skipped conditional branch does not satisfy that requirement.
+* `<ITEM>` is case-insensitive and may occur more than once in an instruction inside an `EACH` block. Each occurrence is replaced with the current entry's text. The resolved instruction must conform to the same pause or recordable-control validation rules as its literal equivalent. For example, `FX<ITEM>=1`, `F<ITEM>`, `PAUSE <ITEM>` and `PAUSE AL<ITEM>` use the applicable command's usual range. Dynamic control templates that start with AC/ACR or FX remain Non-Throttle in S3 classification; other dynamic control templates are conservatively classified as Throttle.
+* `END` closes the innermost open `IF` or `EACH` block. Nested `EACH` blocks are not supported. Where conditions are supported, `IF` blocks can be nested inside an `EACH` and vice versa; the combined maximum block depth is 16. `ELSE` and `ELSE IF` belong only to `IF` blocks.
+* Each active playback instance owns its list, traversal order, item and conditional state. At a repeat boundary the state resets and a new `EACH RANDOM` traversal is shuffled.
+* Malformed static structure is rejected with `ERR:SCRIPT` at validation; a dynamically substituted invalid command or pause stops the affected playback instance. `SA` timing adjustment does not support scripts containing `EACH`. The list data and script file are subject to the firmware's size and available-memory limits.
+* Script directives are not ordinary transport commands and are not generated directly by the external-command recorder; write them in a saved `.pmt` file.
+
+### Conditional branching
+
+Firmware 4.0.18 introduced conditional branching on supported ESP32-S3 PoorMansThrottle firmware. In the current 5.0.0 revision 358 source, the PoorMansThrottle image supplies the boolean adapter for both Classic and S3. On S3, both Throttle and Non-Throttle `.pmt` scripts can use the same syntax:
 
 ```text
 IF <boolean expression>
@@ -1428,7 +1487,7 @@ ELSE
 END
 ```
 
-`ELSE IF` and `ELSE` are optional. Conditional blocks may be nested to 16 `IF` levels. The conditional keywords, boolean tokens, and boolean operators are case-insensitive.
+`ELSE IF` and `ELSE` are optional. `IF` and `EACH` blocks share the maximum nesting depth of 16. The conditional keywords, boolean tokens, and boolean operators are case-insensitive.
 
 Supported boolean tokens are:
 
@@ -1446,6 +1505,8 @@ Supported boolean operators are `NOT`, `AND`, and `OR`, plus parentheses. Evalua
 3. `AND`
 4. `OR`
 
+The expression parser has a separate maximum nesting depth of 32 for parentheses and unary `NOT`.
+
 Example:
 
 ```text
@@ -1458,13 +1519,13 @@ ELSE
 END
 ```
 
-Conditional expressions are state tests only. Referencing `FORWARD`, `REVERSE`, `NEUTRAL`, or `MOVING` does not by itself make a script a Throttle script. Script classification remains static: if any recordable command anywhere in the script is a throttle-control command, even inside a conditional branch, the complete script is classified as Throttle. Otherwise it may run as Non-Throttle. Each concurrent Non-Throttle playback instance maintains its own conditional nesting state.
+Conditional expressions are state tests only. Referencing `FORWARD`, `REVERSE`, `NEUTRAL`, or `MOVING` does not by itself make a script a Throttle script. Script classification remains static: if any recordable command anywhere in the script is a throttle-control command, even inside a conditional branch, the complete script is classified as Throttle. Otherwise it may run as Non-Throttle. Each concurrent Non-Throttle playback instance maintains its own conditional nesting state. List, branch and pause directives themselves do not claim the throttle lane. For dynamic templates see [List iteration](#list-iteration-firmware-500).
 
-A malformed conditional structure or boolean expression is rejected as `ERR:SCRIPT`. Examples include an unmatched or missing `END`, `ELSE` without a matching `IF`, more than one `ELSE` in the same block, `ELSE IF` after `ELSE`, an unknown boolean token/operator, unbalanced parentheses, or conditional nesting deeper than 16 levels.
+A malformed conditional structure or boolean expression is rejected as `ERR:SCRIPT`. Examples include an unmatched or missing `END`, `ELSE` without a matching `IF`, more than one `ELSE` in the same block, `ELSE IF` after `ELSE`, an unknown boolean token/operator, unbalanced parentheses, or combined conditional/iteration block nesting deeper than 16 levels.
 
-`SA` timing adjustment continues to operate on the saved script's `PAUSE` positions. Conditional branching does not make `SA` path-sensitive; the saved pause lines are adjusted regardless of which branch may execute on a particular playback pass.
+`SA` timing adjustment continues to operate on the saved script's `PAUSE` positions for eligible scripts without `EACH`. Conditional branching does not make `SA` path-sensitive; the saved pause lines are adjusted regardless of which branch may execute on a particular playback pass.
 
-Firmware `.pmt` playback is **not** the same as the app's general-purpose terminal script runner. App-only script directives are not accepted in firmware `.pmt` files. A firmware script may contain blank lines, valid `PAUSE` lines, commands classified as recordable controls by the active firmware image, and—where supported—the conditional control lines described above.
+Firmware `.pmt` playback is **not** the same as the app's general-purpose terminal script runner. App-only script directives are not accepted in firmware `.pmt` files. A firmware script may contain blank lines, valid `PAUSE` lines, commands classified as recordable controls by the active firmware image, list-iteration control lines, and—where supported—the conditional control lines described above. Direct script-management commands are not script-body control commands.
 
 ## Recordable Commands by Device
 
@@ -1483,6 +1544,7 @@ RQ0..100
 N
 FX1..12=0/1
 AC1..9999=0/1
+AC1..9999=1;<offset>
 ACR1..9999=0/1
 RY=<10-character-mac><command>
 ```
@@ -1494,9 +1556,12 @@ Controller mode uses the same PoorMansThrottle recording classifier, but its com
 ```text
 FX1..12=0/1
 AC1..9999=0/1
+AC1..9999=1;<offset>
 ACR1..9999=0/1
 RY=<10-character-mac><command>
 ```
+
+The optional `AC...=1;<offset>` form is recordable and Non-Throttle; it requires independent per-request gain support in PMTPlayer. See [One-shot custom audio](#one-shot-custom-audio). Throttle and Controller mode share this syntax.
 
 `RY=` is a shared recordable relay control. The complete original relay line is stored in the `.pmt` script. On playback, the saved `RY=` line is re-entered through the normal command path and performs the ESP-NOW relay again.
 
@@ -1577,7 +1642,7 @@ The locomotive `S` command has origin-sensitive behavior:
 | `ERR:WRITE` | Script data could not be written or safely replaced on SD |
 | `ERR:NOFILE` | Requested script file does not exist |
 | `ERR:READ` | Script file could not be read completely |
-| `ERR:SIZE` | Script file or adjusted script result exceeds the 32 KiB limit |
+| `ERR:SIZE` | Script file or adjusted script result exceeds the 32 KiB limit; also returned when an otherwise eligible `SA` adjustment targets a script containing `EACH` |
 | `ERR:EMPTY` | Script contains no executable content |
 | `ERR:SCRIPT` | Script contains an invalid line or unsupported command |
 | `ERR:DELETE` | Script file could not be deleted |
@@ -2033,11 +2098,14 @@ Firmware 4.0.1 adds direct custom-audio commands to `PoorMansThrottle` firmware 
 ```text
 AC<track>=1
 AC<track>=0
+AC<track>=1;<offset>
 ```
 
 Where `<track>` is `1..9999`.
 
 `=1` starts or retriggers the selected custom track as a one-shot. `=0` immediately stops the matching one-shot app-audio request if it is still active.
+
+Firmware 5.0.0 supports a temporary volume offset on a one-shot start. `<offset>` is a signed or unsigned integer from -100 through +100 percent (for example `AC7=1;-50`, `AC7=1;+25` or `AC7=1;0`). It replaces, rather than adds to, the saved volume offset for that request; omitting the parameter uses the saved offset again. It does not persist changes to the track's `.set` file. The override requires PMTPlayer; a backend without independent gain support rejects the request. The override is not accepted for `AC=0` or `ACR`. Both direct control and firmware script recording/playback support the form.
 
 Example:
 
@@ -2071,7 +2139,7 @@ ACK:ACR9000=1
 ACK:ACR9000=0
 ```
 
-Malformed commands, out-of-range tracks, invalid values other than `0` or `1`, or a start request that cannot obtain an app-audio slot return `ERR:<original-command>`.
+Malformed commands, out-of-range tracks, invalid values other than `0`, `1` or the supported one-shot `1;<offset>` form, or a start request that cannot obtain an app-audio slot return `ERR:<original-command>`.
 
 Notes:
 
@@ -2799,6 +2867,7 @@ Commands are listed alphabetically. When a command has different meanings on dif
 | `A?` | Analyze the default audio track manifest (Throttle / Controller). | [Analyze the default audio manifest](#analyze-the-default-audio-manifest) |
 | `A? N=<tracks>` | Analyze specified audio tracks (Throttle / Controller). | [Analyze an explicit track list](#analyze-an-explicit-track-list) |
 | `AC<track>=0` / `AC<track>=1` | Stop / start or retrigger app-owned custom one-shot audio (Throttle / Controller). | [Direct App-Owned Custom Audio Commands](#direct-app-owned-custom-audio-commands) |
+| `AC<track>=1;<offset>` | Start or retrigger one-shot audio with a temporary volume offset (-100..100; PMTPlayer). | [One-shot custom audio](#one-shot-custom-audio) |
 | `ACR<track>=0` / `ACR<track>=1` | Stop / start or retrigger app-owned custom replay audio (Throttle / Controller). | [Direct App-Owned Custom Audio Commands](#direct-app-owned-custom-audio-commands) |
 | `AM` / `AudioMark` | Insert a manual audio diagnostic marker (Throttle / Controller). | [Audio Diagnostic Marker](#audio-diagnostic-marker) |
 | `B` | Apply normal brake stop (Throttle). | [Stop and Brake](#stop-and-brake) |
@@ -2869,3 +2938,22 @@ Commands are listed alphabetically. When a command has different meanings on dif
 | `VV` | Query full firmware build identifier. | [Firmware Version](#firmware-version) |
 | `WIFI?` | Scan nearby Wi-Fi networks using PX/1. | [Wi-Fi Network Scan Diagnostic](#wi-fi-network-scan-diagnostic) |
 | `XFER?` | Query PX/1 binary bulk-transfer support. | [PX/1 Bulk-Transfer Capability](#px1-bulk-transfer-capability) |
+
+
+## Firmware script-only directive index
+
+These tokens belong in saved firmware `.pmt` files, not in ordinary device command messages. The recordable device-control commands are listed in [Recordable Commands by Device](#recordable-commands-by-device).
+
+| Directive / token | Purpose |
+| --- | --- |
+| `PAUSE` / `PAUSE <ms>` | Wait 1000 ms or the specified number of milliseconds. |
+| `PAUSE AL<track>[+/-<ms>]` | Wait for the resolved audio duration with optional millisecond adjustment. |
+| `LIST [<values>]` | Define the current integer list. |
+| `EACH` / `EACH RANDOM` | Traverse every entry in order or in a shuffled order. |
+| `<ITEM>` | Substitute the current list entry inside a loop. |
+| `IF` / `ELSE IF` / `ELSE` | Select conditional branches where supported. |
+| `END` | End the innermost conditional or iteration block. |
+| `FORWARD`, `REVERSE`, `NEUTRAL`, `MOVING` | Locomotive boolean state tests. |
+| `NOT`, `AND`, `OR`, parentheses | Boolean operators and grouping. |
+
+See [Firmware .pmt Script Syntax](#firmware-pmt-script-syntax) for detailed syntax, ranges, supported devices and examples.

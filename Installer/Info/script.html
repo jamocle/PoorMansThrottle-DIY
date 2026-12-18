@@ -424,9 +424,10 @@
         <div class="callout">
           <strong>Two different script systems:</strong>
           the app's Run Script page and firmware-resident <code>.pmt</code> playback are related tools, but they are not the same
-          scripting engine. Firmware <code>.pmt</code> files use recordable device-control commands and
-          <code>PAUSE &lt;milliseconds&gt;</code>; supported ESP32-S3 PoorMansThrottle firmware 4.0.18+ also supports
-          nested conditional branching.
+          scripting engine. Firmware <code>.pmt</code> files use recordable device-control commands, pauses, list iteration
+          and conditional branching where supported. The following syntax describes current firmware 5.0.0 revision 358.
+          List and fixed-pause support is shared; the PoorMansThrottle image supplies the state and audio adapters,
+          while concurrent Throttle/Non-Throttle execution is an S3 capability. Script-only directives are written in the saved file, not sent as ordinary terminal commands.
         </div>
 
         <div class="command-grid">
@@ -456,7 +457,11 @@
           </div>
           <div class="command-card">
             <strong><code>SP0</code></strong>
-            Stop active firmware script playback.
+            Stop all active firmware script playback (not necessarily locomotive motion).
+          </div>
+          <div class="command-card">
+            <strong><code>SP0=&lt;name&gt;</code></strong>
+            Stop only the named running script (S3 revision 356+), leaving unrelated scripts active.
           </div>
           <div class="command-card">
             <strong><code>SS?</code></strong>
@@ -469,14 +474,85 @@
           <div class="command-card">
             <strong><code>SA=&lt;name&gt;,&plusmn;&lt;ms&gt;</code> / <code>SA=&plusmn;&lt;ms&gt;</code></strong>
             Adjust the script's total pause time and save it automatically. Negative milliseconds shorten the script;
-            positive milliseconds lengthen it. The no-name form targets the currently playing script.
+            positive milliseconds lengthen it. The no-name form targets the active single-script/throttle lane. Scripts containing <code>EACH</code> cannot be adjusted.
           </div>
         </div>
 
+        <h2 style="font-size:1.3rem; margin-top:26px;">Firmware script command set</h2>
+        <p>Write one instruction per line. Blank lines are accepted. The active device and mode determine which recordable controls are available.</p>
+        <div class="command-grid">
+          <div class="command-card">
+            <strong>Throttle motion controls</strong>
+            <code>S</code>, <code>N</code>, <code>B</code>, <code>B0..100</code>, <code>F0..100</code>, <code>R0..100</code>,
+            <code>FQ0..100</code> and <code>RQ0..100</code>. These claim the Throttle lane on S3.
+          </div>
+          <div class="command-card">
+            <strong>Throttle / Controller non-motion controls</strong>
+            <code>FX1..12=0/1</code>, <code>AC1..9999=0/1</code>, <code>ACR1..9999=0/1</code>,
+            and <code>AC&lt;track&gt;=1;&lt;offset&gt;</code> (PMTPlayer).
+          </div>
+          <div class="command-card">
+            <strong>Shared ESP-NOW relay</strong>
+            <code>RY=&lt;10-character-ID&gt;&lt;command&gt;</code>. A relayed motion command makes an S3 script Throttle; ordinary relayed audio/FX controls can remain Non-Throttle.
+          </div>
+          <div class="command-card">
+            <strong>Turbine / Module</strong>
+            Turbine supports <code>F0..100</code>, <code>F0..100*</code>, <code>FQ100</code> and relay.
+            Module supports relay but has no module-specific recordable physical controls. Neither supplies locomotive boolean-state or audio-duration adapters.
+          </div>
+        </div>
+        <p>Management commands in the previous section are sent outside the script. They are not recordable script-body controls.</p>
+
+        <h2 style="font-size:1.3rem; margin-top:26px;">Fixed and audio-length pauses</h2>
+        <pre><code>PAUSE
+PAUSE 2500
+PAUSE AL5001
+PAUSE AL5001+500
+PAUSE AL5001-250</code></pre>
+        <ul class="rule-list">
+          <li>A bare <code>PAUSE</code> is 1000 ms. Numeric delays range from 0 to 2147483647 ms.</li>
+          <li><code>PAUSE AL&lt;track&gt;</code> delays for a resolved track's duration. Tracks range from 1 to 9999; PMTPlayer must be able to resolve the duration. The optional signed millisecond adjustment adds or subtracts time.</li>
+          <li>Subtraction is clamped to zero; an addition exceeding the maximum delay is invalid. A duration-based pause waits for a computed time, not an audio-completion event.</li>
+        </ul>
+
+        <h2 style="font-size:1.3rem; margin-top:26px;">One-shot audio volume overrides</h2>
+        <pre><code>AC5001=1;-50
+AC5001=1;+25
+AC5001=1;0
+AC5001=1</code></pre>
+        <p>
+          The explicit offset (-100 through +100 percent) replaces the saved volume offset just for this playback.
+          Omitting it uses the saved setting. The command is recordable and Non-Throttle, requires PMTPlayer, and does not modify the persisted audio <code>.set</code> file.
+          The parameter is only supported for <code>AC&lt;track&gt;=1</code>; not <code>AC=0</code> or <code>ACR</code>.
+        </p>
+
+        <h2 style="font-size:1.3rem; margin-top:26px;">List-based automation (LIST and EACH)</h2>
+        <pre><code>LIST [5001,5002,5003]
+EACH
+  AC&lt;ITEM&gt;=1
+  PAUSE AL&lt;ITEM&gt;
+END</code></pre>
+        <p>The script plays each of the three tracks in list order, waiting for its duration. To randomize the same list, use:</p>
+        <pre><code>LIST [5001,5002,5003]
+EACH RANDOM
+  AC&lt;ITEM&gt;=1;-25
+  PAUSE AL&lt;ITEM&gt;
+END</code></pre>
+        <ul class="rule-list">
+          <li><code>LIST</code> defines comma-separated whole-number text with optional signs and leading zeros; duplicates are allowed. An empty <code>LIST []</code> skips the loop body. A new executed list replaces the previous list; an active loop uses a snapshot.</li>
+          <li><code>EACH</code> requires a previously executed list. <code>EACH RANDOM</code> visits every entry in a shuffled order rather than picking repeatedly with replacement.</li>
+          <li><code>&lt;ITEM&gt;</code> can appear one or more times inside a loop only. Each occurrence is replaced before validation and execution; e.g. <code>FX&lt;ITEM&gt;=1</code> or <code>PAUSE &lt;ITEM&gt;</code>. The result must be a valid command or pause. Keywords and substitution tokens are case-insensitive.</li>
+          <li><code>END</code> closes the innermost block. Nested <code>EACH</code> blocks are not allowed; <code>IF</code> blocks may be combined with loops where supported, up to 16 total block levels.</li>
+          <li>Every playback instance keeps independent iteration state. A repeat cycle resets that state and randomly ordered lists are reshuffled on traversal.</li>
+          <li>Invalid static structures return <code>ERR:SCRIPT</code>; invalid substituted commands or pauses stop the affected playback instance.</li>
+          <li>Dynamic AC/ACR and FX templates are Non-Throttle; other dynamic control templates are conservatively classified as Throttle on S3. List, pause and branching directives do not claim the Throttle lane themselves.</li>
+          <li>Scripts with <code>EACH</code> cannot be adjusted using <code>SA</code> (an otherwise valid adjustment returns <code>ERR:SIZE</code>); edit the saved script.</li>
+        </ul>
+
         <h2 style="font-size:1.3rem; margin-top:26px;">Conditional branching in firmware scripts</h2>
         <p>
-          On supported ESP32-S3 PoorMansThrottle firmware 4.0.18+, both Throttle and Non-Throttle
-          <code>.pmt</code> scripts can make decisions while they run. Conditional keywords, boolean tokens,
+          Conditional branching was introduced in firmware 4.0.18. Current PoorMansThrottle 5.0.0 revision 358 supplies the state adapter on Classic and S3.
+          On S3, both Throttle and Non-Throttle <code>.pmt</code> scripts can make decisions while they run. Conditional keywords, boolean tokens,
           and operators are case-insensitive.
         </p>
         <pre><code>IF MOVING AND FORWARD
@@ -488,12 +564,12 @@ ELSE
 END</code></pre>
         <ul class="rule-list">
           <li><code>IF</code>, <code>ELSE IF</code>, <code>ELSE</code>, and <code>END</code> provide branching. <code>ELSE IF</code> and <code>ELSE</code> are optional.</li>
-          <li>Conditional blocks can be nested to 16 <code>IF</code> levels.</li>
+          <li><code>IF</code> and <code>EACH</code> share a maximum of 16 nested block levels.</li>
           <li>Boolean tokens are <code>FORWARD</code>, <code>REVERSE</code>, <code>NEUTRAL</code>, and <code>MOVING</code>.</li>
-          <li>Operators are <code>NOT</code>, <code>AND</code>, and <code>OR</code>, with parentheses supported. Precedence is parentheses, then <code>NOT</code>, then <code>AND</code>, then <code>OR</code>.</li>
+          <li>Operators are <code>NOT</code>, <code>AND</code>, and <code>OR</code>, with parentheses supported. Precedence is parentheses, then <code>NOT</code>, then <code>AND</code>, then <code>OR</code>. Parentheses and unary <code>NOT</code> have a separate expression nesting limit of 32.</li>
           <li><code>FORWARD</code> and <code>REVERSE</code> describe the last direction in which positive motion was actually applied, not whether the locomotive is moving now. The state persists while stopped and does not change early because an opposite-direction command is pending. At boot, before any direction has been applied, <code>FORWARD</code> is true and <code>REVERSE</code> is false.</li>
           <li><code>NEUTRAL</code> is true while the Neutral latch is active. <code>MOVING</code> is true while applied throttle is greater than zero in an applied forward or reverse direction.</li>
-          <li>Reading these boolean states does not make a script a Throttle script. A script is classified as Throttle only when it contains a throttle-control command somewhere in the script, including inside a conditional branch.</li>
+          <li>Reading these boolean states does not make a script a Throttle script. S3 classification examines the entire script, even branches not executed. Literal motion controls and conservatively classified dynamic templates claim the Throttle lane.</li>
           <li>Different concurrent Non-Throttle scripts keep independent conditional nesting state.</li>
           <li>Malformed conditional structures or boolean expressions are rejected as <code>ERR:SCRIPT</code>.</li>
         </ul>
@@ -560,7 +636,7 @@ END</code></pre>
             While a script is playing or repeating, the floater shows a millisecond adjustment field plus vector speed controls.
             <strong>Speed Up</strong> (up arrow) sends <code>SA=-&lt;ms&gt;</code> to shorten total pause time.
             <strong>Slow Down</strong> (down arrow) sends <code>SA=+&lt;ms&gt;</code> to lengthen total pause time.
-            The current cycle is not interrupted; repeat playback uses the saved adjustment on the next cycle.
+            The current cycle is not interrupted; repeat playback uses the saved adjustment on the next cycle. Scripts containing <code>EACH</code> cannot use this adjustment.
           </li>
           <li>
             Closing the floater does not stop active recording or playback and does not discard a pending save. Reopening the floater
@@ -587,13 +663,17 @@ END</code></pre>
           Firmware supports <code>SA</code> (Script Adjust). Use
           <code>SA=&lt;name&gt;,-&lt;ms&gt;</code> to shorten a saved script or
           <code>SA=&lt;name&gt;,+&lt;ms&gt;</code> to lengthen it. During active playback, the shorter forms
-          <code>SA=-&lt;ms&gt;</code> and <code>SA=+&lt;ms&gt;</code> target the currently playing script.
+          <code>SA=-&lt;ms&gt;</code> and <code>SA=+&lt;ms&gt;</code> target the active single-script/throttle lane. On S3, a running Non-Throttle script cannot be adjusted and the unnamed form cannot target it.
           A successful adjustment returns <code>ACK:SA</code>.
         </p>
         <ul class="rule-list">
           <li>
             Firmware normalizes the requested timing change across the script's existing <code>PAUSE</code> positions and saves
-            the adjusted <code>.pmt</code> file automatically.
+            the adjusted <code>.pmt</code> file automatically. Resolved audio-length pauses may be rewritten to fixed numeric delays.
+          </li>
+          <li>
+            Timing adjustment is not supported for files containing an <code>EACH</code> or <code>EACH RANDOM</code> block.
+            An otherwise valid adjustment returns <code>ERR:SIZE</code>; edit the script instead.
           </li>
           <li>
             If a reduction consumes all available pause time, firmware writes the existing positions as <code>PAUSE 0</code>
@@ -626,18 +706,22 @@ END</code></pre>
             Script-generated commands use the normal device command handlers.
           </li>
           <li>
-            External/app-originated recordable control commands are ignored while firmware script playback is active so they
-            cannot unexpectedly override the script.
+            On S3 revision 356+, one throttle script can run alongside multiple differently named non-throttle scripts.
+            An already running throttle or a duplicate non-throttle name is rejected with <code>ERR:BUSY</code>.
+            External motion-control commands remain suppressed while the throttle lane runs; ordinary GPIO/audio FX, direct audio and safe FW Command FX remain available.
+            Unsafe motion wrappers and recursive/arbitrary FW Command FX are still blocked. A non-throttle script alone does not claim the throttle lane.
+            Classic and other single-script configurations retain suppression of external recordable controls during playback (subject to stop handling).
           </li>
           <li>
             Firmware-internal and scheduled control commands are <strong>not</strong> blocked by script playback; they continue
             to apply normally.
           </li>
           <li>
-            An external/app-originated <code>S</code> or an <code>S</code> generated by an FX firmware command is a deliberate
-            exception: it stops script playback first, then executes the throttle's normal stop behavior. On current throttle
-            firmware, <code>CV48</code> sets the full-scale <code>QUICKSTOP</code> duration in milliseconds; the default is
-            <code>3000</code>.
+            External <code>S</code> stops the throttle script and the locomotive on S3, leaving unrelated non-throttle scripts active;
+            single-script firmware retains its existing stop behavior. An ordinary FW Command <code>S</code> follows the normal locomotive-stop path.
+            On S3, when paired with <code>SP1=&lt;name&gt;</code> or <code>SPR=&lt;name&gt;</code>, a special FW Command OFF action of
+            <code>S</code> or <code>SP0</code> stops only its associated script. Standalone <code>SP0</code> stops all scripts; <code>SP0=&lt;name&gt;</code> stops only the named script.
+            These script stop commands do not necessarily stop motor motion. <code>CV48</code> sets the full-scale <code>QUICKSTOP</code> duration; default 3000 ms.
           </li>
           <li>
             An <code>S</code> inside the script stops the train normally but does <strong>not</strong> terminate the script.
@@ -690,13 +774,13 @@ END</code></pre>
 
         <h2 style="font-size:1.3rem; margin-top:26px;">Repeat timing</h2>
         <p>
-          Firmware playback uses an absolute logical timeline. Each <code>PAUSE</code> advances that timeline instead of starting
-          a new delay from the moment the firmware loop happens to process it. Small command-processing delays or loop jitter
-          therefore do not accumulate into repeat-cycle drift.
+          The single-script/throttle lane uses an absolute logical timeline. Each <code>PAUSE</code> advances that timeline instead of starting
+          a new delay from the moment the firmware loop processes it, preventing accumulation of minor loop jitter.
+          Concurrent S3 Non-Throttle instances maintain independent pause deadlines, scheduling each positive pause from the time it executes.
         </p>
         <p>
-          In repeat mode, firmware rewinds the script content without resetting the logical clock to the current time. A trailing
-          pause recorded when recording stops with <code>SR0</code> (or the compatible direct <code>SR=&lt;name&gt;</code> form) is honored before the next iteration starts.
+          In repeat mode the single-script/throttle lane rewinds without resetting its logical clock; concurrent non-throttle scripts rewind independently.
+          The iteration/conditional state is reset for each new pass. A recorded trailing pause is honored before the next iteration.
         </p>
       </div>
     </section>

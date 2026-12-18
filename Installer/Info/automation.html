@@ -278,7 +278,7 @@
             <span class="label gold">ADJUST</span>
             <h3>Fine-tune the timing live</h3>
             <p>
-              Speed the overall routine up or slow it down by adjusting its timing in milliseconds. Repeating scripts pick up the updated timing on the next cycle.
+              Speed an eligible routine up or slow it down by adjusting its timing in milliseconds. Repeating scripts pick up the updated timing on the next cycle. Scripts using <code>EACH</code> must be edited instead.
             </p>
           </article>
 
@@ -286,13 +286,22 @@
             <span class="label">BRANCH</span>
             <h3>Make decisions while the script runs</h3>
             <p>
-              Firmware 4.0.18 adds nested <code>IF</code> / <code>ELSE IF</code> / <code>ELSE</code> / <code>END</code> branching on supported ESP32-S3 PoorMansThrottle firmware. Conditions can test <code>FORWARD</code>, <code>REVERSE</code>, <code>NEUTRAL</code>, and <code>MOVING</code> using <code>NOT</code>, <code>AND</code>, <code>OR</code>, and parentheses.
+              Firmware 4.0.18 introduced nested <code>IF</code> / <code>ELSE IF</code> / <code>ELSE</code> / <code>END</code> branching. Current PoorMansThrottle 5.0.0 revision 358 supplies the boolean-state adapter on Classic and S3. Conditions can test <code>FORWARD</code>, <code>REVERSE</code>, <code>NEUTRAL</code>, and <code>MOVING</code> using <code>NOT</code>, <code>AND</code>, <code>OR</code>, and parentheses.
             </p>
           </article>
         </div>
 
         <div class="callout">
           PMT turns a one-time operating sequence into a repeatable railroad behavior — without forcing you to hand-code every move from scratch.
+        </div>
+
+        <div class="callout">
+          <strong>List-based automation (firmware 5.0.0):</strong>
+          Define values with <code>LIST [5001,5002,5003]</code>, visit them in order using <code>EACH</code>
+          or in a shuffled order using <code>EACH RANDOM</code>, and substitute the current value using <code>&lt;ITEM&gt;</code>.
+          Use <code>END</code> to close the loop. For example, play every WAV track once in a randomized order,
+          using <code>AC&lt;ITEM&gt;=1;-25</code> for a temporary PMTPlayer volume offset and <code>PAUSE AL&lt;ITEM&gt;</code>
+          to wait its resolved duration. See the <a href="script.html">full firmware scripting guide</a> for commands, examples and restrictions.
         </div>
 
         <div class="callout">
