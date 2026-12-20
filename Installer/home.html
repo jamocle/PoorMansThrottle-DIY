@@ -8973,6 +8973,151 @@ ACR7=0</code></pre>
       </div>
     </details>
 
+    <details class="section firmware-primary-section" id="pmeFirmwareInstallation" data-section-url="pme-firmware-installation">
+      <summary>
+        <span class="section-title">
+          <img src="firmware.png" alt="" class="section-icon" />
+          <span>PME Firmware Installation</span>
+        </span>
+      </summary>
+
+      <div class="section-content firmware-section-content">
+        <div class="card intro-card">
+          <p class="note note-strong">
+            Poor Man's Extender (PME) is a separate firmware product for extending the PMT network.
+            The supported public board is the ESP32-S3 N16R8 native USB (Lonely Style).
+          </p>
+        </div>
+        <div id="pmeNoFirmware" class="card" hidden>
+          <p class="note">No PME firmware has been published yet. Please check back after the first release.</p>
+        </div>
+
+        <div id="pmeFirmwareLoadError" class="card firmware-error-card" hidden role="alert">
+          <div class="card-kicker">Installer problem</div>
+          <h3>Poor Man's Extender firmware information could not be loaded.</h3>
+          <p class="note">
+            Refresh this page and try again. If the message returns, please contact Poor Man's Throttle support before flashing.
+          </p>
+        </div>
+
+        <div id="pmeBoardInstallPanel" class="firmware-board-panel" hidden>
+          <div class="card selected-board-card">
+            <div class="selected-board-layout">
+              <div>
+                <div class="card-kicker">Supported board</div>
+                <h3 id="pmeSelectedBoardName"></h3>
+                <p class="note">
+                  Verify the metal module marking says N16R8 (16 MB flash / 8 MB PSRAM) and use the native USB port before installing.
+                </p>
+              </div>
+              <div class="selected-board-image-shell">
+                <img id="pmeSelectedBoardImage" src="" alt="" class="selected-board-image" />
+              </div>
+            </div>
+          </div>
+
+          <div class="card backup-warning-card">
+            <div class="backup-warning-icon" aria-hidden="true">!</div>
+            <div>
+              <div class="card-kicker">Confirm the product</div>
+              <h3>This installs Poor Man's Extender firmware.</h3>
+              <p class="note note-strong">
+                Do not continue here if you intended to install Poor Man's Throttle firmware.
+                Do not install this firmware over PMT or HID unless you intend to replace that product. Erasing flash also removes saved PME configuration and bank membership.
+              </p>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-kicker">Step 1</div>
+                <h3>Get your computer ready.</h3>
+              </div>
+            </div>
+
+            <div class="os-help-grid">
+              <div class="os-help-card">
+                <strong>Windows</strong>
+                <span>Use Google Chrome or Microsoft Edge.</span>
+              </div>
+              <div class="os-help-card">
+                <strong>Mac</strong>
+                <span>Use Google Chrome. Do not use Safari for firmware flashing.</span>
+              </div>
+            </div>
+
+            <ul class="list firmware-checklist">
+              <li>Use a <strong>USB data cable</strong>. Some USB cables only charge and cannot install firmware.</li>
+              <li>Plug the ESP32 directly into the computer when possible.</li>
+              <li>Close Arduino Serial Monitor or any other program that may be using the ESP32 USB/serial connection.</li>
+            </ul>
+          </div>
+
+          <div class="card firmware-install-card">
+            <div class="card-header">
+              <div>
+                <div class="card-kicker">Step 2</div>
+                <h3>Install Poor Man's Extender firmware.</h3>
+              </div>
+            </div>
+
+            <div class="firmware-install-option firmware-install-option-primary">
+              <div>
+                <strong>Install the latest PME firmware</strong>
+                <p class="note">Recommended for most users.</p>
+              </div>
+              <div class="row installer-row">
+                <div class="install-button-wrap">
+                  <esp-web-install-button id="pmeLatestBtn">
+                    <button slot="activate" class="firmware-install-action" type="button">
+                      Install Latest PME Firmware
+                    </button>
+                    <span slot="unsupported" class="installer-message">
+                      Use Chrome or Edge on Windows, or Chrome on Mac.
+                    </span>
+                    <span slot="not-allowed" class="installer-message">
+                      Firmware flashing requires this page to be opened securely using HTTPS.
+                    </span>
+                  </esp-web-install-button>
+                </div>
+                <span id="pmeLatestVersionLabel" class="meta-label"></span>
+              </div>
+            </div>
+
+            <details class="older-firmware-details" data-section-url="pme-firmware-installation-version">
+              <summary>Choose a specific PME firmware version</summary>
+              <div class="older-firmware-content">
+                <p class="note">
+                  Use this when you intentionally want a particular Poor Man's Extender release.
+                </p>
+                <div class="row installer-row">
+                  <label class="note note-label" for="pmeFwSel">Version</label>
+                  <select id="pmeFwSel" aria-label="Select Poor Man's Extender firmware version"></select>
+                  <div class="install-button-wrap">
+                    <esp-web-install-button id="pmeOlderBtn">
+                      <button slot="activate" class="firmware-install-action firmware-install-action-secondary"
+                        type="button">
+                        Install Selected PME Version
+                      </button>
+                      <span slot="unsupported" class="installer-message">
+                        Use Chrome or Edge on Windows, or Chrome on Mac.
+                      </span>
+                      <span slot="not-allowed" class="installer-message">
+                        Firmware flashing requires this page to be opened securely using HTTPS.
+                      </span>
+                    </esp-web-install-button>
+                  </div>
+                </div>
+                <p id="pmeDropdownDefaultNote" class="note"></p>
+              </div>
+            </details>
+          </div>
+
+        </div>
+      </div>
+    </details>
+
     <details class="section" data-section-url="app-installation">
       <summary>
         <span class="section-title">

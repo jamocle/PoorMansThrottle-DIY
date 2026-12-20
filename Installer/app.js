@@ -138,6 +138,10 @@ async function loadHidFirmwareVersions() {
     return loadFirmwareCatalog("@hid-firmware-versions.json");
 }
 
+async function loadPmeFirmwareVersions() {
+    return loadFirmwareCatalog("@pme-firmware-versions.json");
+}
+
 function validateBoardConfiguration(boardKey, board) {
     if (
         !board ||
@@ -776,6 +780,89 @@ async function updateHidFirmwareInstaller() {
         clearInstallButtonManifest(latestBtn);
     }
 }
+
+async function updatePmeFirmwareInstaller() {
+    const section = document.getElementById("pmeFirmwareInstallation");
+    if (!section) {
+        return;
+    }
+
+    const panel = document.getElementById("pmeBoardInstallPanel");
+    const errorCard = document.getElementById("pmeFirmwareLoadError");
+    const noFirmware = document.getElementById("pmeNoFirmware");
+    const sel = document.getElementById("pmeFwSel");
+    const olderBtn = document.getElementById("pmeOlderBtn");
+    const latestBtn = document.getElementById("pmeLatestBtn");
+
+    if (!panel || !errorCard || !noFirmware || !sel || !olderBtn || !latestBtn) {
+        return;
+    }
+
+    panel.hidden = true;
+    errorCard.hidden = true;
+    noFirmware.hidden = true;
+    sel.onchange = null;
+    clearInstallButtonManifest(olderBtn);
+    clearInstallButtonManifest(latestBtn);
+
+    try {
+        const firmwareData = await loadPmeFirmwareVersions();
+        const keys = Object.keys(firmwareData.boards);
+        if (keys.length === 0) {
+            noFirmware.hidden = false;
+            return;
+        }
+        if (keys.length !== 1 || keys[0] !== "s3-n16r8") {
+            throw new Error("Unknown PME public firmware board.");
+        }
+
+        const board = firmwareData.boards["s3-n16r8"];
+        const expectedParts = new Map([
+            ["PoorMansExtender.ino.bootloader.bin", 0],
+            ["PoorMansExtender.ino.partitions.bin", 32768],
+            ["boot_app0.bin", 57344],
+            ["PoorMansExtender.ino.bin", 65536]
+        ]);
+        if (board.chipFamily !== "ESP32-S3" ||
+            board.firmwareDirectory !== "../firmware/pme/s3-n16r8/{version}/" ||
+            board.parts.length !== expectedParts.size ||
+            new Set(board.parts.map(part => part.file)).size !== expectedParts.size ||
+            board.parts.some(part => expectedParts.get(part.file) !== part.offset) ||
+            board.versions.some(release => !/^\d+\.\d+\.\d+$/.test(release.version))) {
+            throw new Error("Invalid PME firmware board configuration.");
+        }
+        const latestRelease = getRelease(board, board.latest);
+        document.getElementById("pmeSelectedBoardName").textContent = board.label;
+        const boardImage = document.getElementById("pmeSelectedBoardImage");
+        boardImage.src = board.image;
+        boardImage.alt = board.label + " board";
+        boardImage.dataset.board = "s3-n16r8";
+        document.getElementById("pmeLatestVersionLabel").textContent = "Version " + board.latest;
+        populateFirmwareSelect(sel, board);
+        setInstallButtonManifest(latestBtn, board, latestRelease, "Poor Man's Extender");
+
+        sel.onchange = () => {
+            const release = getRelease(board, sel.value);
+            if (release) {
+                setInstallButtonManifest(olderBtn, board, release, "Poor Man's Extender");
+            } else {
+                clearInstallButtonManifest(olderBtn);
+            }
+        };
+        sel.onchange();
+        document.getElementById("pmeDropdownDefaultNote").textContent =
+            "You can choose any Poor Man's Extender version shown to install.";
+        panel.hidden = false;
+    } catch (error) {
+        console.error(error);
+        sel.onchange = null;
+        clearInstallButtonManifest(olderBtn);
+        clearInstallButtonManifest(latestBtn);
+        panel.hidden = true;
+        errorCard.hidden = false;
+    }
+}
+
 
 async function loadAndroidVersion() {
     const versionUrl = "downloads/version.txt?v=" + encodeURIComponent(getRandomCacheBust());
@@ -2826,6 +2913,7 @@ async function initialize() {
     initializeFaqTableScrollbars();
     await updateFirmwareInstaller();
     await updateHidFirmwareInstaller();
+    await updatePmeFirmwareInstaller();
     initializeSoundPacks();
     initializeDocumentation();
     initializeSoundPackCrowdsourcing();

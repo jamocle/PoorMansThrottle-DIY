@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 2,
+  "boards": {
+    "s3-n16r8": {
+      "label": "ESP32-S3 N16R8 native USB (Lonely Style)",
+      "image": "Info/esp32-s3-n16r8.png",
+      "chipFamily": "ESP32-S3",
+      "firmwareDirectory": "../firmware/pme/s3-n16r8/{version}/",
+      "parts": [
+        {
+          "file": "PoorMansExtender.ino.bootloader.bin",
+          "offset": 0
+        },
+        {
+          "file": "PoorMansExtender.ino.partitions.bin",
+          "offset": 32768
+        },
+        {
+          "file": "boot_app0.bin",
+          "offset": 57344
+        },
+        {
+          "file": "PoorMansExtender.ino.bin",
+          "offset": 65536
+        }
+      ],
+      "versions": [
+        {
+          "version": "0.2.0"
+        }
+      ],
+      "latest": "0.2.0",
+      "dropdownDefault": "0.2.0"
+    }
+  }
+}
