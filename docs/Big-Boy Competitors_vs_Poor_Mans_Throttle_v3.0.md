@@ -1,13 +1,13 @@
-# "Big-Boy" Systems Controller vs. Poor Man’s Throttle v3.3
+# "Big-Boy" Systems Controller vs. Poor Man’s Throttle v5.0.0
 
-> **Comparison scope:** This document compares the "Big-Boy" Systems platform and app with Poor Man’s Throttle (PMT) v3.3.  
+> **Comparison scope:** This document compares the "Big-Boy" Systems platform and app with Poor Man’s Throttle (PMT) v5.0.0.  
 > For "Big-Boy" Systems, “No” should be read as “not supported or not documented in the current "Big-Boy" Systems feature set” where applicable.
 
 ---
 
 ## 1. Hardware Platform & Cost
 
-| Feature | "Big-Boy" Systems | Poor Man’s Throttle v3.3 |
+| Feature | "Big-Boy" Systems | Poor Man’s Throttle v5.0.0 |
 |---|---|---|
 | **Hardware architecture** | 🔒 **Proprietary Big-Boy hardware/platform** | ✅ **Based on the Espressif ESP32 architecture family** |
 | **Uses widely available general-purpose hardware** | ❌ **No — proprietary decoder hardware** | ✅ **Yes — ESP32-family hardware is widely available; you may already have compatible boards lying around** |
@@ -20,7 +20,7 @@
 
 ## 2. App & Full-Layout Ecosystem
 
-| Feature | "Big-Boy" Systems / App | Poor Man’s Throttle v3.3 |
+| Feature | "Big-Boy" Systems / App | Poor Man’s Throttle v5.0.0 |
 |---|---|---|
 | **Floating camera video while controlling locomotive** | ❌ **No** | ✅ **Yes — floating camera overlay while throttle remains operational** |
 | **Full layout ecosystem from one app** | ❌ **No — locomotive-decoder focused** | ✅ **Yes** |
@@ -67,19 +67,23 @@
 | **Actual locomotive speed display** | ✅ Yes | ✅ Yes |
 | **Target-speed display** | ✅ Yes | ✅ Yes |
 | **Voltage display/telemetry** | ✅ Yes | ✅ Yes with compatible telemetry hardware |
-| **Wireless signal-strength display** | ✅ RSSI | ❌ No |
+| **Wireless signal-strength display** | ✅ RSSI | ✅ PME gateway BLE RSSI indicator |
 | **Stop-All / emergency-stop control** | ✅ Yes | ✅ Yes |
 | **Wireless CV editing** | ✅ Yes | ✅ Yes |
 | **Locomotive naming** | ✅ Yes | ✅ Yes |
 | **Function customization** | ✅ Yes | ✅ Yes |
 | **iPhone/iPad support** | ✅ Yes | ✅ Yes |
 | **Android support** | ✅ Yes | ✅ Yes |
+| **Layout Controllers** | ❌ No equivalent system | ✅ **Yes — Dedicated non-throttle devices for turnouts, lighting, sound and other layout accessories** |
+| **Bluetooth HID physical throttle support** | ❌ No equivalent interactive system | ✅ **Yes — Compatible physical HID controllers with configurable button and axis mappings** |
+| **Physical control personalization** | ❌ No equivalent interactive system | ✅ **Yes — Global and per-device HID mappings, physical control screen and battery-saving display** |
+| **App-side custom output controls** | ❌ No equivalent interactive system | ✅ **Yes — Custom throttle-screen buttons for audio, scripts and commands without consuming firmware FX slots** |
 
 ---
 
 ## 3. Updates, Development & User Influence
 
-| Feature | "Big-Boy" Systems | Poor Man’s Throttle v3.3 |
+| Feature | "Big-Boy" Systems | Poor Man’s Throttle v5.0.0 |
 |---|---|---|
 | **User-installable locomotive firmware updates** | ❌ **No documented user firmware-update mechanism** | ✅ **Yes** |
 | **Firmware development cadence** | ❌ Vendor controlled | ✅ **Actively developed** |
@@ -97,7 +101,7 @@
 
 ## 4. Connectivity, Wi-Fi, Failover & API
 
-| Feature | "Big-Boy" Systems | Poor Man’s Throttle v3.3 |
+| Feature | "Big-Boy" Systems | Poor Man’s Throttle v5.0.0 |
 |---|---|---|
 | **Wi-Fi as primary locomotive-control transport** | ❌ **No** | ✅ **Yes** |
 | **Wi-Fi locomotive control** | ❌ **No** | ✅ **Yes** |
@@ -117,12 +121,19 @@
 | **Operate without DCC command station** | ✅ Yes | ✅ Yes |
 | **Wireless configuration** | ✅ Yes | ✅ Yes |
 | **Real-time wireless control** | ✅ Yes | ✅ Yes |
+| **Communication Network Extenders** | ❌ No equivalent interactive system | ✅ **Yes — ESP32-S3 mesh-based range extension for compatible PMT devices** |
+| **Distributed mesh** | ❌ No equivalent interactive system | ✅ **Yes — Multiple PME nodes can form a bank for extended layout coverage** |
+| **Gateway handover and failover** | ❌ No equivalent interactive system | ✅ **Yes — App can switch between PME gateways and recover connections as coverage changes** |
+| **Mesh bank management** | ❌ No equivalent interactive system | ✅ **Yes — Discover and manage PME banks from the app** |
+| **Remote device commands** | ❌ No equivalent interactive system | ✅ **Yes — ESP-NOW command relay between compatible layout devices** |
+| **REST/HTTP integration** | ❌ No equivalent interactive system | ✅ **Yes — App can invoke RESTful APIs and HTTP(S) endpoints for external layout integration** |
+| **FTP file transfer** | ❌ No equivalent interactive system | ✅ **Yes — Transfer files to and from compatible PMT devices over Wi-Fi, including audio and automation files** |
 
 ---
 
 ## 5. Crowdsourced & Shareable Audio Ecosystem
 
-| Feature | "Big-Boy" Systems | Poor Man’s Throttle v3.3 |
+| Feature | "Big-Boy" Systems | Poor Man’s Throttle v5.0.0 |
 |---|---|---|
 | **Professionally recorded sounds** | ✅ **Yes** | ⚠️ **Crowdsourced** |
 | **Crowdsourced locomotive audio** | ⚠️ **Professionally recorded sounds** | ✅ **Yes** |
@@ -145,7 +156,7 @@
 
 ## 6. Core Sound Architecture
 
-| Feature | "Big-Boy" Systems | Poor Man’s Throttle v3.3 |
+| Feature | "Big-Boy" Systems | Poor Man’s Throttle v5.0.0 |
 |---|---|---|
 | **Steam and Diesel sound architectures available simultaneously** | ❌ No runtime cross-profile system documented | ✅ **Yes** |
 | **Real-time Steam ↔ Diesel switching** | ❌ No | ✅ **Yes** |
@@ -171,7 +182,7 @@
 
 ## 7. Custom Function / FX Audio
 
-| Feature | "Big-Boy" Systems | Poor Man’s Throttle v3.3 |
+| Feature | "Big-Boy" Systems | Poor Man’s Throttle v5.0.0 |
 |---|---|---|
 | **Attach custom sound files to Functions (FX)** | ❌ **NONE** | ✅ **FULLY CAPABLE** |
 | **Import arbitrary WAV as an FX sound** | ❌ None | ✅ **Yes** |
@@ -192,7 +203,7 @@
 
 ## 8. Diesel Sound
 
-| Feature | "Big-Boy" Systems | Poor Man’s Throttle v3.3 |
+| Feature | "Big-Boy" Systems | Poor Man’s Throttle v5.0.0 |
 |---|---|---|
 | **User-created prime mover** | ❌ No arbitrary WAV import | ✅ **Yes** |
 | **User-created horn** | ❌ No arbitrary WAV import | ✅ **Yes** |
@@ -220,7 +231,7 @@
 
 ## 9. Steam Sound
 
-| Feature | "Big-Boy" Systems | Poor Man’s Throttle v3.3 |
+| Feature | "Big-Boy" Systems | Poor Man’s Throttle v5.0.0 |
 |---|---|---|
 | **User-created chuff/exhaust WAVs** | ❌ No arbitrary WAV import | ✅ **Yes** |
 | **User-created whistle WAVs** | ❌ No arbitrary WAV import | ✅ **Yes** |
@@ -245,7 +256,7 @@
 
 ## 10. Audio Processing & Amplifier
 
-| Feature | "Big-Boy" Systems | Poor Man’s Throttle v3.3 |
+| Feature | "Big-Boy" Systems | Poor Man’s Throttle v5.0.0 |
 |---|---|---|
 | **Audio system accepts arbitrary user WAV library** | ❌ No | ✅ **Yes** |
 | **Audio system works with crowdsourced sound sets** | ❌ No | ✅ **Yes** |
@@ -265,16 +276,16 @@
 
 ## 11. Motor Power & Large-Scale / Multi-Locomotive Capability
 
-| Feature | "Big-Boy" Systems | Poor Man’s Throttle v3.3 |
+| Feature | "Big-Boy" Systems | Poor Man’s Throttle v5.0.0 |
 |---|---|---|
-| **Firmware-defined motor current rating** | **4A stall rating shown for the compared product** | ⚠️ **If using the IBT2 motor driver its 46A rated** |
+| **Firmware-defined motor current rating** | **4A stall rating shown for the compared product** | ⚠️ Hardware dependent; verify safe continuous and stall ratings |
 | **Number of locomotives that may share one power stage** | 1 | ✅ **Not firmware-defined; depends on motor driver (tested > 10)** |
 | **High-current motor architecture** | Integrated power stage | ✅ **Motor-power hardware is separate from the ESP32 controller** |
 | **Motor power independently scalable from controller** | ❌ Integrated/fixed | ✅ **Yes, by choosing suitable external motor hardware** |
 | **Replace motor driver without replacing controller** | ❌ No | ✅ **Yes** |
 | **Selectable motor-driver hardware** | ❌ No | ✅ **Yes — firmware supports multiple control interfaces** |
 | **Scale motor current capability by changing motor hardware** | ❌ Integrated/fixed | ✅ **Hardware dependent; verify the actual driver's safe continuous/stall ratings** |
-| **Motor load beyond a specific current** | Product rating dependent | ⚠️ **Not determined by firmware** |
+| **Motor load beyond a specific current** | Product rating dependent | ⚠️ Hardware dependent; verify safe continuous and stall ratings |
 | **Maximum PMT motor capability** | Product-defined | ⚠️ **Driver/power/wiring dependent; no firmware amperage value** |
 | **Direct motor control** | ✅ Yes | ✅ Yes |
 | **Forward/reverse** | ✅ Yes | ✅ Yes |
@@ -286,7 +297,7 @@
 
 ## 12. Motor Control & Speed Curves
 
-| Feature | "Big-Boy" Systems | Poor Man’s Throttle v3.3 |
+| Feature | "Big-Boy" Systems | Poor Man’s Throttle v5.0.0 |
 |---|---|---|
 | **Interactive graphical speed-curve editor** | ❌ Conventional decoder speed-table configuration | ✅ **Yes — graphical and interactive** |
 | **Replaceable motor-control power stage** | ❌ No | ✅ **Yes** |
@@ -305,7 +316,7 @@
 
 ## 13. Braking & Driving Realism
 
-| Feature | "Big-Boy" Systems | Poor Man’s Throttle v3.3 |
+| Feature | "Big-Boy" Systems | Poor Man’s Throttle v5.0.0 |
 |---|---|---|
 | **Feathered braking** | ❌ **No** | ✅ **Yes — Expert Throttle** |
 | **Continuous proportional operator brake control** | ❌ No feathered-brake equivalent | ✅ **Yes — Expert Throttle; supported by firmware** |
@@ -324,7 +335,7 @@
 
 ## 14. Lighting & Physical Functions
 
-| Feature | "Big-Boy" Systems | Poor Man’s Throttle v3.3 |
+| Feature | "Big-Boy" Systems | Poor Man’s Throttle v5.0.0 |
 |---|---|---|
 | **Function-output architecture expandable through modules** | ❌ Fixed eight outputs | ✅ **Yes** |
 | **Output hardware independently selectable** | ❌ Fixed decoder | ✅ **Yes** |
@@ -345,7 +356,7 @@
 
 ## 15. Configuration, Backup & Locomotive Management
 
-| Feature | "Big-Boy" Systems | Poor Man’s Throttle v3.3 |
+| Feature | "Big-Boy" Systems | Poor Man’s Throttle v5.0.0 |
 |---|---|---|
 | **Real-time Steam/Diesel type selection by CV** | ❌ No | ✅ **Yes** |
 | **Locomotive templates** | ❌ No equivalent PMT template architecture | ✅ **Yes** |
@@ -362,12 +373,13 @@
 | **Momentum configuration** | ✅ Yes | ✅ Yes |
 | **Brake configuration** | ✅ Yes | ✅ Yes |
 | **Function mapping** | ✅ Yes | ✅ Yes |
+| **Network-based audio and script file management** | ❌ No equivalent interactive system | ✅ **Yes — FTP access to compatible PMT device storage without physically removing the SD card** |
 
 ---
 
 ## 16. Operating Modes & Multi-Locomotive Control
 
-| Feature | "Big-Boy" Systems | Poor Man’s Throttle v3.3 |
+| Feature | "Big-Boy" Systems | Poor Man’s Throttle v5.0.0 |
 |---|---|---|
 | **Wi-Fi-only locomotive operation** | ❌ No | ✅ **Yes** |
 | **Network-controlled locomotive operation** | ❌ No IP transport | ✅ **Yes** |
@@ -384,7 +396,7 @@
 
 ## 17. Hardware Specifications
 
-| Feature | "Big-Boy" Systems | Poor Man’s Throttle v3.3 |
+| Feature | "Big-Boy" Systems | Poor Man’s Throttle v5.0.0 |
 |---|---|---|
 | **Firmware-defined motor current** | ⚠️ 4A | ✅ **46A** |
 | **Parallel-locomotive count** | 0 recommended for G Scale| ⚠️ **Tested 10 with IBT2** |
@@ -403,14 +415,14 @@
 
 ## 18. Telemetry, Sensors & Expansion
 
-| Feature | "Big-Boy" Systems | Poor Man’s Throttle v3.3 |
+| Feature | "Big-Boy" Systems | Poor Man’s Throttle v5.0.0 |
 |---|---|---|
 | **General-purpose sensor expansion** | ❌ Not a general modular platform | ✅ **Yes** |
 | **User-installable control modules** | ❌ Fixed decoder architecture | ✅ **Poor Man’s Modules** |
 | **Voltage telemetry expansion** | ❌ No general module framework | ✅ **Yes** |
 | **Current telemetry expansion** | ❌ No general module framework | ✅ **Yes** |
 | **Power telemetry** | ❌ No general module framework | ✅ **Yes** |
-| **Back-EMF sensing with external measurement hardware** | ❌ Integrated architecture | ✅ **Yes — INA219 or compatible micro board** |
+| **Back-EMF sensing with external measurement hardware** | ✅ Integrated architecture | ⚪ External sensing possible; integrated closed-loop Back-EMF control not established |
 | **External sensor integration** | ❌ No general module framework | ✅ **Yes** |
 | **Wi-Fi telemetry** | ❌ No | ✅ **Yes** |
 | **WebSocket telemetry/API access** | ❌ No network API | ✅ **Yes** |
@@ -420,7 +432,7 @@
 
 ## 19. Platform Extensibility
 
-| Feature | "Big-Boy" Systems | Poor Man’s Throttle v3.3 |
+| Feature | "Big-Boy" Systems | Poor Man’s Throttle v5.0.0 |
 |---|---|---|
 | **Approved contributor firmware modification** | ❌ No | ⚠️ **Yes — vetting, NDA + approval required** |
 | **Community firmware contribution** | ❌ No public model | ⚠️ **Controlled — vetted contributors only; NDA + approval required** |
@@ -438,12 +450,35 @@
 | **Turbine/ESC support** | ❌ No | ✅ **Yes** |
 | **ESC configuration/calibration** | ❌ No | ✅ **Yes** |
 | **Platform supports devices beyond locomotive decoder** | ❌ Primarily locomotive decoder | ✅ **Yes — full layout ecosystem** |
+| **DIY physical controller ecosystem** | ❌ No equivalent interactive system | ✅ **Yes — Poor Man’s HID firmware and compatible Bluetooth HID devices** |
+| **Distributed layout networking** | ❌ No equivalent interactive system | ✅ **Yes — Poor Man’s Extender mesh and ESP-NOW device communication** |
+
+---
+
+## 20. Autonomous Automation & Server-Side Scripting
+
+| Feature | "Big-Boy" Systems | Poor Man’s Throttle v5.0.0 |
+|---|---|---|
+| **Server-side (firmware-side) scripting** | ❌ No equivalent interactive system | ✅ **Yes — SD-backed scripts execute locally on compatible PMT devices, not on a cloud server** |
+| **Autonomous operation without an open app** | ❌ No equivalent interactive system | ✅ **Yes — Device-side scripts can continue independently of the phone or tablet, subject to configured safety behavior** |
+| **Record and replay timed operations** | ❌ No equivalent interactive system | ✅ **Yes — Record commands with timing and replay named scripts once or repeatedly** |
+| **Scheduled autonomous operation** | ❌ No equivalent interactive system | ✅ **Yes — Configured days and times trigger device-side start and stop actions** |
+| **Event-triggered automation** | ❌ No equivalent interactive system | ✅ **Yes — Prime mover and locomotive start/stop events can trigger scripts** |
+| **Conditional branching** | ❌ No equivalent interactive system | ✅ **Yes — Firmware scripts support conditional execution** |
+| **List and randomized automation** | ❌ No equivalent interactive system | ✅ **Yes — LIST/EACH supports sequential or shuffled sequences, including audio playlists** |
+| **Script-local repeat control** | ❌ No equivalent interactive system | ✅ **Yes — Finite, indefinite or no-repeat playback controlled within the script** |
+| **Parallel throttle and accessory automation** | ❌ No equivalent interactive system | ✅ **Yes — Compatible non-throttle scripts can operate alongside throttle scripts** |
+| **Individual script start and stop** | ❌ No equivalent interactive system | ✅ **Yes — Named scripts can be controlled independently** |
+| **Interactive operator prompts** | ❌ No equivalent interactive system | ✅ **Yes — Firmware PROMPT pauses for app acknowledgment, including after reconnection** |
+| **Audio-aware automation** | ❌ No equivalent interactive system | ✅ **Yes — Audio-length pauses and per-playback volume overrides** |
+| **Distributed layout automation** | ❌ No equivalent interactive system | ✅ **Yes — Remote commands coordinate compatible locomotives and accessory devices over ESP-NOW** |
+| **Autonomous operating scenarios** | ❌ No equivalent interactive system | ✅ **Yes — Station stops, trolley shuttles, crossing sounds and coordinated layout actions can be scripted** |
 
 ---
 
 # Highest-Impact Differentiators
 
-| Feature | "Big-Boy" Systems | Poor Man’s Throttle v3.3 |
+| Feature | "Big-Boy" Systems | Poor Man’s Throttle v5.0.0 |
 |---|---|---|
 | **Hardware architecture** | 🔒 **Proprietary** | ✅ **Espressif ESP32 family** |
 | **Software / firmware cost** | 💰 Commercial | ✅ **FREE** |
@@ -464,7 +499,7 @@
 | **BLE ↔ Wi-Fi failover** | ❌ | ✅ **YES** |
 | **WebSocket control** | ❌ | ✅ **YES** |
 | **Computer/API control** | ❌ | ✅ **YES** |
-| **Firmware-defined motor amperage** | 4A | ⚠️ **46A** |
+| **Firmware-defined motor amperage** | 4A | ⚠️ Hardware dependent; verify safe continuous and stall ratings |
 | **Steam + Diesel sound families available for selection for one installation** | ❌ | ✅ **YES** |
 | **Real-time Steam ↔ Diesel CV switching** | ❌ | ✅ **YES** |
 | **User-supplied locomotive WAV files** | ❌ | ✅ **YES** |
@@ -489,6 +524,14 @@
 | **Advanced motor control** | ✅ | ✅ |
 | **Locomotive/train braking** | ✅ | ✅ |
 | **Lighting/function effects** | ✅ | ✅ |
+| **Autonomous server-side automation** | ❌ No equivalent interactive system | ✅ **Yes — Firmware-side scripts run on the device without a continuously connected app** |
+| **Scheduled autonomous layout operation** | ❌ No equivalent interactive system | ✅ **Yes — On-device schedules can start and stop configured actions** |
+| **Advanced automation scripting** | ❌ No equivalent interactive system | ✅ **Yes — Branching, lists, randomized iteration, repeat control and interactive prompts** |
+| **Parallel automation** | ❌ No equivalent interactive system | ✅ **Yes — Compatible non-throttle scripts can run alongside throttle automation** |
+| **Mesh range extension** | ❌ No equivalent interactive system | ✅ **Yes — Distributed ESP32-S3 mesh with gateway handover and failover** |
+| **Physical HID throttle ecosystem** | ❌ No equivalent interactive system | ✅ **Yes — Poor Man’s HID and compatible Bluetooth HID controllers** |
+| **FTP file transfer** | ❌ No equivalent interactive system | ✅ **Yes — Network transfer of audio, scripts and other supported files** |
+| **REST/HTTP and device-to-device integration** | ❌ No equivalent interactive system | ✅ **Yes — External HTTP(S) endpoints and ESP-NOW remote commands** |
 
 ---
 
@@ -496,4 +539,6 @@
 
 **"Big-Boy" Systems** is a sophisticated proprietary commercial locomotive sound/motor decoder with Bluetooth control, extensive factory sound libraries, advanced motor control, braking, lighting, CV configuration, and strong locomotive-focused app features.
 
-**Poor Man’s Throttle v3.3** is an ESP32-family, proprietary closed-source software/firmware platform available at no cost and designed as a broader model-railroad ecosystem. It adds Wi-Fi/WebSocket transport, BLE/Wi-Fi failover, API control, much higher scalable motor power, graphical consist/speed tools, feathered braking, multiple throttle experiences, a floating camera overlay, layout modules, telemetry, custom and crowdsourced WAV audio, arbitrary FX audio, rapid feature evolution, and controlled community firmware contribution.
+**Poor Man’s Throttle v5.0.0** is an ESP32-family, proprietary closed-source software/firmware platform available at no cost and designed as a broader model-railroad ecosystem. It adds Wi-Fi/WebSocket transport, BLE/Wi-Fi failover, API control, independently scalable motor power, graphical consist/speed tools, feathered braking, multiple throttle experiences, a floating camera overlay, layout modules, telemetry, custom and crowdsourced WAV audio, arbitrary FX audio, rapid feature evolution, and controlled community firmware contribution.
+
+PMT 5.0.0 also brings Poor Man’s Extender (PME) mesh networking, Poor Man’s HID physical controls, FTP file management, REST/HTTP integration, and autonomous server-side (firmware-side) scripting. Scripts execute on the device and can coordinate locomotives, sound, lighting and accessories without requiring a continuously connected smartphone. Interactive prompts can bring an operator back into an automated sequence when needed.
