@@ -79,6 +79,7 @@ Command characteristics:
 | Grace shutdown runtime override | Yes | Yes | Yes | Yes |
 | Persist-only CV staging (`PS?` / `PS1` / `PS0`) | Yes | Yes | Yes | Yes |
 | Shared script record/playback/delete/timing adjustment (`SR` / `SR0` / `SRX` / `SP...` / `SS?` / `SD=` / `SA=`) | Yes* | Partial*‡ | Yes* | Yes* |
+| Ordinary script-list discovery (`SL?`, rev368+) | Yes (Classic/S3) | Not specified | Not specified | Not specified |
 | Throttle motion commands | Yes | No | No | No |
 | Direct app-owned custom audio (`AC` / `ACR`) | Yes | Yes | No | No |
 | Hardware/stored state query (`?` / `??`) | Yes | Yes† | No | No |
@@ -353,6 +354,8 @@ Current PX/1 script resources are:
 | `CvValue` | `3` | Read / Write | UTF-8 CV value bytes. The PX header `value` field identifies the CV number. |
 | `WifiInfo` | `4` | Diagnostic push | Versioned UTF-8 JSON returned by `WIFI?`. Data-frame `value` is the byte offset; Complete-frame `value` is the total JSON byte length. |
 | `LogFile` | `5` | Read only | Newest numbered SD debug log returned by `D00*`. Data-frame `value` is the zero-based file byte offset; Complete-frame `value` is the total file byte length. |
+
+Ordinary script-name discovery is also available on PMT rev368+; see [Script List Discovery](#script-list-discovery). PME does not carry PX/1 script-file transfers.
 
 For PX/1 `Script` writes on supported ESP32-S3 PoorMansThrottle firmware, the incoming transfer is validated first. If the saved script is a non-throttle script that would reach end-of-file with a locally started `AC`, `ACR`, or audio-backed `FX` resource still active, and the script does not already end with a positive `PAUSE`, firmware appends `PAUSE 1000` before committing the file. `PAUSE 0` does not count as a positive trailing pause. A later PX read returns the normalized saved bytes, which can therefore differ from the bytes originally uploaded even though the upload CRC was valid.
 
@@ -1082,6 +1085,58 @@ Name rules:
 
 Operations that read or write script files require an active PMT SD filesystem. If storage is unavailable, those commands return `ERR:SD`. Stopping an already-loaded script does not require rereading its file.
 
+## Script List Discovery
+
+Starting with PMT firmware **5.0.0 revision 368**, the ordinary text protocol supports saved script-name discovery on Classic and S3, including connections through PME. The app uses this path for the PME script player; direct BLE and WebSocket retain PX/1 `ScriptList`. This does not enable PX/1 file reads/writes or the Automation Scripts Configuration section over PME.
+
+```text
+SL?
+SL?=<offset>
+A:SL=<next offset>:<comma-separated names>
+```
+
+`SL?` starts at zero. A continuation uses the zero-based script index returned by the preceding response, not a byte offset. `-1` means the list is complete. Each response is limited to 1,024 bytes; names are not split across pages and omit the `.pmt` suffix. Request one page at a time and keep the script directory unchanged throughout enumeration. These are management commands, not recordable script instructions.
+
+Single page: `SL?` → `A:SL=-1:christmas,music,locstart`. Empty directory: `SL?` → `A:SL=-1:`.
+
+Illustrative pagination (actual page size depends on response length):
+
+```text
+SL?
+A:SL=3:christmas,music,locstart
+SL?=3
+A:SL=6:station,horn,bell
+SL?=6
+A:SL=-1:shuttle,test
+```
+
+## Firmware Prompt Query and Acknowledgment
+
+**Firmware-script only:** `PROMPT` and `PROMPT <text>` may execute only inside a running firmware script. Sending either as an ordinary command returns `ERR:NO SCRIPT`. The directive is not an ordinary command; the following ordinary management commands query and acknowledge its pending occurrence over direct BLE, WebSocket or PME. They are not recordable script-body commands.
+
+| Request | Response / behavior |
+|---|---|
+| `PQ?` | `A:PQ=NONE` if no prompt is pending; otherwise `A:PQ=<id>,<name>,<hex>` for the oldest pending prompt. |
+| `PQ?=<id>` | `A:PQ=SAME,<id>` if the oldest pending occurrence matches; otherwise the full current prompt or `A:PQ=NONE`. Invalid ID: `ERR:PQ=ID`. |
+| `PQK=<id>` | `ACK:PQK=<id>` when the matching active occurrence is acknowledged; `ERR:PQK=<id>` if it is no longer pending; `ERR:PQK=ID` for invalid ID or non-external origin. |
+
+The occurrence ID is exactly 16 case-sensitive base64url characters (`A-Z`, `a-z`, `0-9`, `-`, `_`); treat it as opaque. The script name is the normalized base name. Prompt text is UTF-8 encoded as uppercase hexadecimal, up to 160 original bytes (320 hex characters); blank text produces an empty final field. A query can return `ERR:PQ=MEMORY` if response allocation fails.
+
+Example (illustrative ID):
+
+```text
+PQ?
+A:PQ=AAAAAAAAAAAAAAAB,station,4F4B
+PQ?=AAAAAAAAAAAAAAAB
+A:PQ=SAME,AAAAAAAAAAAAAAAB
+PQK=AAAAAAAAAAAAAAAB
+ACK:PQK=AAAAAAAAAAAAAAAB
+PQ?
+A:PQ=NONE
+```
+
+Here `4F4B` decodes to `OK`. The app displays the prompt and acknowledges only after the operator presses OK. A disconnected app can query again after reconnecting; the wait belongs to the firmware script, not the connection. With concurrent S3 scripts, each pending occurrence is independent; query again after acknowledgment to discover the next pending prompt. Acknowledgment resumes only the matching script. Do not reuse an old ID for a later occurrence.
+
 ## Start Recording
 
 ```text
@@ -1453,6 +1508,10 @@ PAUSE
 is also accepted and means 1000 ms.
 
 The maximum single parsed pause value is `2147483647` ms. `PAUSE 0` is valid. Very long recorded intervals can be split across multiple `PAUSE` lines.
+
+### Operator prompt directive
+
+`PROMPT` or `PROMPT <text>` pauses the executing script until the operator acknowledges its occurrence in the app. Text may be empty (OK button only) or up to 160 UTF-8 bytes. Leading and trailing spaces/tabs are trimmed. The script remains waiting if the app disconnects; on reconnect the app can recover the pending prompt. Other concurrent S3 scripts can continue independently. **Firmware-script only:** Sending either form as an ordinary command returns `ERR:NO SCRIPT`. See [Firmware Prompt Query and Acknowledgment](#firmware-prompt-query-and-acknowledgment) for `PQ?`, `PQ?=<id>` and `PQK=<id>`.
 
 ### Script-local repeat override (firmware 5.0.0 rev361+)
 
@@ -2963,6 +3022,8 @@ Commands are listed alphabetically. When a command has different meanings on dif
 | `P0` | Report periodic PoorMansThrottle debug mismatches only; command is accepted in Throttle and Controller modes. | [Periodic Debug Logging](#periodic-debug-logging) |
 | `P1` | Report PoorMansThrottle debug state every period; command is accepted in Throttle and Controller modes. | [Periodic Debug Logging](#periodic-debug-logging) |
 | `PIN:<pin>` | Validate the shared connection PIN. When Require PIN is active, PIN must pass before `I,<token>` / `IB,<token>`; after connection it is verification-only. | [Optional PIN Factor](#optional-pin-factor) |
+| `PQ?` / `PQ?=<id>` | Query the oldest pending firmware prompt. | [Firmware Prompt Query and Acknowledgment](#firmware-prompt-query-and-acknowledgment) |
+| `PQK=<id>` | Acknowledge a pending prompt occurrence. | [Firmware Prompt Query and Acknowledgment](#firmware-prompt-query-and-acknowledgment) |
 | `PS0` | Exit persist-only CV staging. | [Leave persist-only staging](#leave-persist-only-staging) |
 | `PS1` | Enable persist-only CV staging. | [Enable persist-only staging](#enable-persist-only-staging) |
 | `PS?` | Query persist-only CV staging mode. | [Query staging mode](#query-staging-mode) |
@@ -2974,6 +3035,7 @@ Commands are listed alphabetically. When a command has different meanings on dif
 | `SA=+<ms>` / `SA=-<ms>` | Adjust pause time of the actively playing script. | [Adjust Script Timing](#adjust-script-timing) |
 | `SA=<name>,+<ms>` / `SA=<name>,-<ms>` | Adjust total pause time of a named saved script. | [Adjust Script Timing](#adjust-script-timing) |
 | `SD=<name>` | Delete a saved firmware script. | [Delete a Saved Script](#delete-a-saved-script) |
+| `SL?` / `SL?=<offset>` | Discover saved script names (rev368+). | [Script List Discovery](#script-list-discovery) |
 | `SP0` | Stop all active script playback. | [Stop Playback](#stop-playback) |
 | `SP0=<name>` | Stop only the named active script (S3 rev 356+). | [Stop Playback](#stop-playback) |
 | `SP1=<name>` | Initially play a saved script once; file can override repetition. | [Play Once](#play-once) |
@@ -3001,6 +3063,7 @@ These tokens belong in saved firmware `.pmt` files, not in ordinary device comma
 | --- | --- |
 | `PAUSE` / `PAUSE <ms>` | Wait 1000 ms or the specified number of milliseconds. |
 | `PAUSE AL<track>[+/-<ms>]` | Wait for the resolved audio duration with optional millisecond adjustment. |
+| `PROMPT` / `PROMPT <text>` | Wait for operator acknowledgment (0–160 UTF-8 bytes). Firmware-script only; ordinary command returns `ERR:NO SCRIPT`. |
 | `REPEAT` / `REPEAT n` / `REPEAT 0` | Override repetition for the active script only. |
 | `LIST [<values>]` | Define the current integer list. |
 | `EACH` / `EACH RANDOM` | Traverse every entry in order or in a shuffled order. |

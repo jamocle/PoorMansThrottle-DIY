@@ -432,6 +432,18 @@
 
         <div class="command-grid">
           <div class="command-card">
+            <strong><code>SL?</code> / <code>SL?=&lt;offset&gt;</code></strong>
+            Discover saved script names (rev368+). Reply: <code>A:SL=&lt;next offset&gt;:&lt;names&gt;</code>; -1 means complete. Pages are limited to 1,024 bytes. Use the returned offset for the next request; keep the directory unchanged.
+          </div>
+          <div class="command-card">
+            <strong><code>PQ?</code> / <code>PQ?=&lt;id&gt;</code></strong>
+            Query the oldest pending firmware prompt. Replies: <code>A:PQ=NONE</code>, <code>A:PQ=SAME,&lt;id&gt;</code>, or <code>A:PQ=&lt;id&gt;,&lt;name&gt;,&lt;hex&gt;</code>. Text is hexadecimal UTF-8.
+          </div>
+          <div class="command-card">
+            <strong><code>PQK=&lt;id&gt;</code></strong>
+            Acknowledge the matching pending prompt after OK. IDs are case-sensitive, 16-character base64url occurrence identifiers. Success: <code>ACK:PQK=&lt;id&gt;</code>.
+          </div>
+          <div class="command-card">
             <strong><code>SR</code></strong>
             Start recording eligible external control commands and their timing.
           </div>
@@ -502,6 +514,9 @@
           </div>
         </div>
         <p>Management commands in the previous section are sent outside the script. They are not recordable script-body controls.</p>
+
+        <h2 style="font-size:1.3rem; margin-top:26px;">Operator prompts</h2>
+        <p>Write <code>PROMPT</code> or <code>PROMPT &lt;text&gt;</code> in a saved firmware script to wait for the app operator to press OK. Text may be blank or up to 160 UTF-8 bytes. The wait survives app disconnection; reconnecting retrieves the pending prompt over direct BLE, WebSocket or PME. Other concurrent S3 scripts can continue. The app uses <code>PQ?</code> and <code>PQK=&lt;id&gt;</code>; these management commands are not script instructions. <strong>Firmware-script only:</strong> <code>PROMPT</code> and <code>PROMPT &lt;text&gt;</code> can execute only inside a running firmware script. Sending either as an ordinary command returns <code>ERR:NO SCRIPT</code>.</p>
 
         <h2 style="font-size:1.3rem; margin-top:26px;">Repeat override and boot runtime (rev361+)</h2>
         <ul class="rule-list">
@@ -633,7 +648,7 @@ END</code></pre>
             The firmware-script floater is on the <strong>Throttle</strong> screen and reflects the current firmware state when opened.
           </li>
           <li>
-            <strong>Play</strong> requests the saved script list through PX/1 <code>ScriptList</code>. Each script row lets the user choose
+            <strong>Play</strong> requests the saved script list through PX/1 <code>ScriptList</code> on direct BLE or WebSocket, or through ordinary <code>SL?</code> with automatic pagination over PME (rev368+). Script-file editing and the Automation Scripts Configuration section remain unavailable over PME. Each script row lets the user choose
             one-shot playback (<code>SP1=&lt;name&gt;</code>) or repeat playback (<code>SPR=&lt;name&gt;</code>).
           </li>
           <li>

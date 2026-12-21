@@ -7892,7 +7892,8 @@ PAUSE AL&lt;track&gt;</code></pre>
             <p class="note">
               To manage saved scripts from the app or Terminal, use <code>SR</code>, <code>SR0</code>, <code>SR=&lt;name&gt;</code>, <code>SRX</code>,
               <code>SP1=&lt;name&gt;</code>, <code>SPR=&lt;name&gt;</code>, <code>SP0</code>, <code>SP0=&lt;name&gt;</code>,
-              <code>SA</code>, <code>SD=&lt;name&gt;</code> and <code>SS?</code> where supported. These are management commands, not recordable script-body commands.
+              <code>SA</code>, <code>SD=&lt;name&gt;</code>, <code>SS?</code>, <code>SL?</code>, <code>SL?=&lt;offset&gt;</code>, <code>PQ?</code>, <code>PQ?=&lt;id&gt;</code> and <code>PQK=&lt;id&gt;</code> where supported. These are management commands, not recordable script-body commands.
+              Starting with rev368, the script player discovers saved scripts over PME using ordinary paginated <code>SL?</code>; direct BLE/WS still use PX/1. Script-file editing over PME is not enabled. A saved <code>PROMPT</code> directive waits for OK (blank or up to 160 UTF-8 bytes), including after app reconnection. <strong>Firmware-script only:</strong> <code>PROMPT</code> and <code>PROMPT &lt;text&gt;</code> can execute only inside a running firmware script. Sending either as an ordinary command returns <code>ERR:NO SCRIPT</code>.
               On S3, <code>SP0</code> stops all active scripts and <code>SP0=&lt;name&gt;</code> stops only the named script; neither is a locomotive-stop command.
             </p>
 
@@ -8264,6 +8265,9 @@ ACR7=0</code></pre>
                 <tr><td><code>FX3=0</code></td><td>Turn Output/FX 3 off</td></tr>
                 <tr><td><code>CV33?</code></td><td>Query CV33</td></tr>
                 <tr><td><code>CV33=65</code></td><td>Set CV33 to 65</td></tr>
+                <tr><td><code>SL?</code> / <code>SL?=&lt;offset&gt;</code></td><td>Discover saved script names (rev368+); <code>A:SL=&lt;next offset&gt;:&lt;names&gt;</code>, -1 completes the list, maximum 1,024 bytes per page</td></tr>
+                <tr><td><code>PQ?</code> / <code>PQ?=&lt;id&gt;</code></td><td>Query pending firmware prompt; returns occurrence ID, script name and hexadecimal UTF-8 text, SAME or NONE</td></tr>
+                <tr><td><code>PQK=&lt;id&gt;</code></td><td>Acknowledge matching pending firmware prompt after OK</td></tr>
                 <tr><td><code>SS?</code></td><td>Check automation/script status (normal Controller mode rejects this query; final finite pass reports PLAY)</td></tr>
                 <tr><td><code>SP0</code></td><td>Stop all active firmware scripts</td></tr>
                 <tr><td><code>SP0=&lt;name&gt;</code></td><td>Stop only the named active firmware script (S3 revision 356+)</td></tr>

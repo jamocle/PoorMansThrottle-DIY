@@ -2,9 +2,19 @@
 
 ## Smartphone App:
 
+### Version 5.0.0
+* **Enhanced script runtime floater screen** Allwing for start and stop multiple scripts.
+* **Added Poor Man’s Extender (PME) support** The app can now discover and connect to PME banks and control compatible PMT devices through the extender mesh network, extending wireless coverage around the layout.
+* **Added PME bank management** Discover available banks, view connected devices and connection status, and connect to compatible PMT devices through a bank.
+* **Improved PME connection reliability** Added gateway selection and handover, reconnection and session recovery improvements, and clearer connection status and signal-strength information.
+* **Added PME activation support** PME control is enabled through an activation code, with clear feedback when activation is required.
+* **Added interactive automation prompts** Firmware scripts can now display a message and wait for the user to press OK before continuing. Pending prompts are presented when reconnecting to a device, including connections through PME.
+* **Expanded app-side script controls** Individual firmware automation scripts can now be started and stopped using app-side output controls without consuming firmware FX slots.
+* **Holiday Theming** Added holiday theming.
+* **Misc refinements and bug squashing** The code monkey has been busy (me).
+
 ### Version 4.4.5
 * Fixed slowness on Physical screen on some slower phones and tablets.
-* **Misc refinements and bug squashing** The code monkey has been busy (me).
 
 ### Version 4.4.4
 * **Automation Script Updates** Add, rename and reorder your scripts from the Automation Scripts config page.

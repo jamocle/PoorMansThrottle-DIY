@@ -2,9 +2,29 @@
 
 ## Firmware:
 
+### Version 5.0.0
+* **Added Poor Man’s Extender (PME) support** ESP32-S3 PMT firmware can now communicate through PME mesh networks, extending wireless control of locomotives and layout devices beyond the direct Bluetooth connection. Classic ESP32 firmware retains its existing connectivity without PME support.
+* **Improved connection resilience with PME** Added mesh session handling and gateway handover support to help maintain control as the app changes its connection to the extender network.
+* **Added interactive firmware automation prompts** The new `PROMPT` script instruction pauses automation until the user acknowledges an optional message in the app. Pending prompts remain available when the app reconnects, and work over BLE, Wi-Fi/WebSocket and PME on supported hardware.
+* **Added volume overrides for one-shot audio in automation** `AC<track>=1;<offset>` accepts an offset from -100 to +100 percent (PMTPlayer), replacing the saved volume offset for that playback without changing the persisted setting. The command is recordable, works in Throttle and Controller modes, and leaves standard AC/ACR behavior intact.
+* **Added list-based firmware automation** `LIST [values]`, `EACH`, `EACH RANDOM`, `<ITEM>` and `END` support sequential or randomized traversal of integer lists. Each listed entry is visited once per traversal, including repeated values; the current item can be substituted into audio, FX, motion and pause instructions. This enables shuffled playlists, sound sequences and other reusable automations without writing each command individually.
+* **Extended dynamic script validation and classification** Each active script keeps independent list and iteration state. Resolved commands are validated before execution; dynamic audio and FX instructions remain non-throttle, while other dynamic control templates conservatively claim the throttle lane on S3. Conditional and iteration blocks share a 16-level nesting limit; nested EACH blocks are not supported.
+* **Added dynamic audio-length pauses in lists** `PAUSE AL<ITEM>` resolves the duration of the current track in a list. Audio-length pauses also support millisecond additions or subtractions. Scripts containing EACH must be edited rather than adjusted using SA.
+* **Added named script stop command** `SP0=<name>` stops only the named firmware automation script without stopping other running scripts. APP Command output controls can now start and stop individual scripts without using a firmware FX slot. `SP0` still stops all scripts.
+* **Fixed concurrent script activation** Non-throttle firmware script buttons, GPIO functions, and audio commands can now operate while a throttle script is running.
+* **Improved throttle script protection** Firmware-command functions and chained FX commands are checked so that non-throttle automation cannot indirectly override the active throttle script through movement commands.
+* **Fixed multi-script stop cleanup** Corrected a memory-management issue that could cause a crash when stopping multiple active scripts with shared audio resources.
+* **Fixed simultaneous song and script playback** SD audio streaming now uses PSRAM read-ahead buffers and a shared DMA buffer, resolving failures when playing multiple songs and firmware automation scripts at the same time. Existing audio buffer sizes and voice capacity are preserved. Classic firmware logic is unchanged.
+* **Improved audio timing in automation** The PAUSE AL command now reuses audio duration information from an already-open audio stream when available, eliminating unnecessary duplicate WAV file opens and reducing internal memory pressure.
+* **Added script-local repeat control** `REPEAT <n>` overrides the playback mode for the currently running firmware script only. `REPEAT 4` runs the initial pass plus four additional passes, bare `REPEAT` repeats indefinitely, and `REPEAT 0` finishes the current pass without repeating. A finite repeat budget is not reset on each pass. REPEAT is a non-throttle, script-only instruction, is not recordable, and returns `ERR:NO SCRIPT` when invoked outside a script.
+* **Added firmware runtime query** `RT` returns the elapsed time since the current boot as `A:RT=DD:HH:MM:SS`. It is a recordable, non-throttle command and continues to report uptime across app reconnections until the next device reboot.
+* **Fixed remote command recording** Accepted `RY` relay commands are now captured in firmware automation recordings with their original payload and timing. Rejected sends are not recorded, and commands executed by scripts do not recursively record themselves.
+* **Improved Classic SD-card discovery** Firmware automation no longer blocks command processing while attempting to initialize an unavailable SD card. Discovery runs in the background, repeated requests share a single probe, and failed probes have a 30-second retry cooldown. Script operations report storage unavailable promptly; if a card is installed, retry after discovery. Already-mounted cards remain immediately available, and S3 storage initialization is unchanged.
+* **Reduced unnecessary ESP-NOW processing and serial noise** S3 rejects recognized binary frames on its standalone text-command receiver before queuing or logging them. Classic rejects malformed and non-text traffic at the same stage. Legitimate inter-device text commands remain available even when the app is disconnected.
+* **Misc refinements and bug squashing** The code monkey has been busy (me).
+
 ### Version 4.0.18
 * **Added Branching in Scripts**. Added the ability for branching logic in automation scripts.
-* **Misc refinements and bug squashing** The code monkey has been busy (me).
 
 ### Version 4.0.17
 * **Event Automation Scripts** Added automation capability for Prime Mover Start/Stop and Locomotive Start/Stop.
