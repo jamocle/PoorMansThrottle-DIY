@@ -238,6 +238,13 @@
             "description": "Synchronized Meshed Automated Railroad Technology.",
             "info": "smart-trains.html",
             "show-again": "2026-04-24 16:24:04"
+        },
+        {
+            "version": "5.0.0",
+            "title": "Poor Man's Extender",
+            "description": "As your layout grows so does PMT with PMT's network extender.",
+            "info": "poor-mans-extender.html",
+            "show-again": "2026-04-24 16:24:04"
         }
     ]
 }
