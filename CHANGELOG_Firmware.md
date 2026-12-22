@@ -2,7 +2,9 @@
 
 ## Firmware:
 
-### Version 5.0.1
+### Version 5.0.2
+* **Added Chuff Puff** New Output control to synchronize smoke with steam Chuffs
+* **Fixed issue with some OTA FW Updates** Some users experienced issues flashing FW OTA.
 * **Added Poor Man’s Extender (PME) support** ESP32-S3 PMT firmware can now communicate through PME mesh networks, extending wireless control of locomotives and layout devices beyond the direct Bluetooth connection. Classic ESP32 firmware retains its existing connectivity without PME support.
 * **Improved connection resilience with PME** Added mesh session handling and gateway handover support to help maintain control as the app changes its connection to the extender network.
 * **Added interactive firmware automation prompts** The new `PROMPT` script instruction pauses automation until the user acknowledges an optional message in the app. Pending prompts remain available when the app reconnects, and work over BLE, Wi-Fi/WebSocket and PME on supported hardware.

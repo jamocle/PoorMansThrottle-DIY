@@ -2,7 +2,9 @@
 
 ## Smartphone App:
 
-### Version 5.0.0
+### Version 5.0.2
+* **Added Chuff Puff** New Output control to synchronize smoke with steam Chuffs
+* **Fixed issue with some OTA FW Updates** Some users experienced issues flashing FW OTA.
 * **Enhanced script runtime floater screen** Allwing for start and stop multiple scripts.
 * **Added Poor Man’s Extender (PME) support** The app can now discover and connect to PME banks and control compatible PMT devices through the extender mesh network, extending wireless coverage around the layout.
 * **Added PME bank management** Discover available banks, view connected devices and connection status, and connect to compatible PMT devices through a bank.
