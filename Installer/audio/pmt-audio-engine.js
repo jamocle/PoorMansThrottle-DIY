@@ -102,7 +102,7 @@ export class AudioEngine {
             this.stop(victim, when, .025);
         }
         const source = this.context.createBufferSource();
-        const shape = options.loop && options.smooth !== false ? this.loopBuffer(file) : { buffer: original, start: 0 };
+        const shape = options.prepared ?? (options.loop && options.smooth !== false ? this.loopBuffer(file) : { buffer: original, start: 0 });
         source.buffer = shape.buffer;
         source.loop = !!options.loop;
         source.loopStart = shape.start;
@@ -111,11 +111,11 @@ export class AudioEngine {
         const level = this.context.createGain();
         const relative = options.relative ?? 1;
         level.gain.value = this.offsetGain(file, group, relative);
-        const fade = Math.min(options.fade ?? .005, original.duration / 3);
+        const fade = Math.min(options.fade ?? .005, shape.buffer.duration / 3);
         envelope.gain.setValueAtTime(fade ? 0 : 1, when);
         if (fade) envelope.gain.linearRampToValueAtTime(1, when + fade);
         source.connect(envelope).connect(level).connect(this.master);
-        const voice = { source, envelope, level, file, group, when, end: options.loop ? Infinity : when + original.duration, stopping:false };
+        const voice = { source, envelope, level, file, group, when, end: options.loop ? Infinity : when + shape.buffer.duration, stopping:false };
         this.voices.add(voice);
         source.onended = () => {
             this.voices.delete(voice);
@@ -146,6 +146,19 @@ export class AudioEngine {
             const end = Math.min(voice.end, when + fade);
             param.linearRampToValueAtTime(0, end);
             voice.source.stop(end);
+            voice.end = end;
+        } catch { /* source already ended */ }
+    }
+
+    // Horn PCM joins contain their own envelope; this stops the outgoing
+    // source exactly at the replacement's start, including a pending stop.
+    stopAt(voice, when = this.now) {
+        if (!voice || !this.voices.has(voice)) return;
+        const end = Math.max(this.now, when);
+        if (voice.end <= end) return;
+        try {
+            voice.source.stop(end);
+            voice.stopping = true;
             voice.end = end;
         } catch { /* source already ended */ }
     }
@@ -190,7 +203,7 @@ export class AudioEngine {
     }
 }
 
-// Generic attack/sustain/release controller, shared by horn, brake and diesel.
+// Generic attack/sustain/release controller for brake and diesel.
 // The firmware's exact content-derived splice and .csh DSP are not emulated;
 // start/stop lifecycle and sound selection are kept, with bounded crossfades.
 export class ThreePart {

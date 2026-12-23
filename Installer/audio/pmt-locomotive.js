@@ -1,6 +1,7 @@
 // Audio-only scheduler port from PoorMansThrottle.ino, FW 5.0.2 r381.
 // The four-phase counter is only a recording selector, not a wheel simulation.
 import { clamp, ThreePart } from "./pmt-audio-engine.js";
+import { HornThreePart } from "./pmt-horn-audio.js";
 import { CHUFF_TRACKS, trackRange } from "./pmt-sound-pack.js";
 
 export const STEAM_ANCHORS = [1,5,10,15,20,25,35,50,65,80,90,100];
@@ -75,7 +76,7 @@ export class LocomotiveAudio {
         this.category = category;
         this.individual = individual;
         this.cadence = new SteamCadence();
-        this.horn = new ThreePart(engine, "horn", 211, 212, 213);
+        this.horn = new HornThreePart(engine);
         this.brake = new ThreePart(engine, "brake", 80, 81, 82, { fullIntro:true });
         this.diesel = new ThreePart(engine, "diesel", 90, 100, 91, { fullIntro:true, grace:0 });
         this.mode = individual ? "custom" : "pack";
@@ -168,10 +169,10 @@ export class LocomotiveAudio {
         if (value && this.hasBrake) this.brake.start();
         if (!value) { this.brake.release(); this.throttle = Math.round(this.applied); }
     }
-    setHorn(value, manual = true) {
+    setHorn(value, manual = true, when = this.engine.now) {
         if (manual) { this.cancelGrade(); this.hornPulseDue = Infinity; }
         if (!this.hasHorn) return;
-        if (value) this.horn.start(); else this.horn.release();
+        if (value) this.horn.start(when); else this.horn.release(when);
     }
     setBell(value, manual = true) {
         if (manual) this.cancelGrade();
@@ -183,16 +184,16 @@ export class LocomotiveAudio {
 
     pulseHorn(seconds) {
         this.setHorn(true);
-        this.hornPulseDue = this.engine.now + seconds;
+        this.hornPulseDue = Math.max(this.engine.now,this.horn.voice?.when ?? 0) + seconds;
     }
 
     startGrade() {
         if (!this.hasHorn) return;
         this.cancelGrade();
         this.hornPulseDue = Infinity;
-        const now = this.engine.now;
+        this.horn.start(this.engine.now,true);
+        const now = this.horn.voice?.when ?? this.engine.now;
         this.grade = { index:0, due:now + HORN_TIMES[0], bellUntil:now+13, hornDone:false };
-        this.setHorn(true,false);
         this.setBell(true,false);
     }
 
@@ -207,7 +208,13 @@ export class LocomotiveAudio {
         const g = this.grade;
         if (!g.hornDone && now >= g.due) {
             g.index++;
-            this.setHorn(g.index % 2 === 0 && g.index < HORN_TIMES.length, false);
+            if (g.index % 2 === 0 && g.index < HORN_TIMES.length) this.horn.start(g.due,true);
+            else {
+                // The PMT command gap remains 400 ms. An authored release
+                // longer than the gap is tapered before the next attack.
+                const endBy = g.index < HORN_TIMES.length ? g.due + HORN_TIMES[g.index] - .06 : Infinity;
+                this.horn.release(g.due,endBy);
+            }
             if (g.index >= HORN_TIMES.length) g.hornDone = true;
             else g.due += HORN_TIMES[g.index];
         }
@@ -334,8 +341,9 @@ export class LocomotiveAudio {
     tick(now, dt) {
         this.updateGrade(now);
         if (now >= this.hornPulseDue) {
+            const due = this.hornPulseDue;
             this.hornPulseDue = Infinity;
-            this.setHorn(false,false);
+            this.setHorn(false,false,due);
         }
         this.horn.tick(now);
         this.brake.tick(now);
