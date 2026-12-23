@@ -25,13 +25,21 @@ listening. No source archive is rewritten and the upload flow is untouched.
   extraction using native browser streams, CRC verification, WAV catalog and
   editable group/per-track volume offsets. No server or external ZIP dependency.
 - `pmt-audio-engine.js`: Web Audio decode, buffer playback, gain, smooth loops,
-  natural bell stop, bounded rhythmic voices, and generic brake/diesel
-  three-part playback.
+  natural bell stop, bounded rhythmic voices, exact managed source stop,
+  and generic brake three-part playback.
+- `pmt-audio-pcm.js`: shared waveform matching, cyclic PCM sampling and
+  correlation-compensated blend helpers extracted unchanged from the horn
+  engine.
+- `pmt-diesel-audio.js`: PMT-derived pitch analysis/validation, family-median
+  correction, sample-aligned takeover, source-rate glide, adaptive target
+  handoff, periodic unshifted target loop and diesel startup/shutdown.
 - `pmt-horn-audio.js`: waveform-matched browser PCM preparation for horn/whistle
   0211/0212/0213. Attack and sustain run in one Web Audio source with an
   independently repeating sustain region; the handoff and loop seams never
   depend on a JavaScript timer. Release and retrigger use the outgoing audio
-  position to create a continuous transition on the audio clock.
+  position to create a continuous transition on the audio clock. The
+  crossing phrase is prepared once per assigned triplet and plays as one
+  non-looping audio buffer, independent of the control scheduler.
 - `pmt-locomotive.js`: PMT-derived default rate curve, speed-band dwell, chuff
   sequence, moving/stationary steam layers, diesel startup and sequential
   notches, neutral, braking, horn gestures/crossing, and randomized chatter.
@@ -49,14 +57,49 @@ limit), short overlap with correlation-compensated gain, a matched sustain
 loop, and 40 ms manual release grace. This is a browser approximation of the
 firmware's metadata-derived splices, not identical DSP. A short press can
 transition directly to release. A crossing uses PMT's 2.0/2.0/0.6/2.5 second
-blasts and 400 ms command gaps. If a release recording is too long for a
-crossing gap, the preview tapers its tail to leave 60 ms quiet before the next
-attack; manual holds keep the original release tail. Source WAVs are never
+blasts and 400 ms command gaps, with attack starts at 0.0, 2.4, 4.8, 5.8 s.
+All four attacks, matched sustains and releases are pre-rendered on a single
+sample clock. For the first three blasts, where a release recording is too
+long for the crossing gap, the preview applies a smooth taper (up to 180 ms)
+to leave 60 ms quiet before the next attack; the final release and all manual
+holds keep the original release tail. The bell uses the existing natural
+completion behavior after its 13-second command. Source WAVs are never
 modified. The preview uses smooth loop seams, bounded crossfades, a five-chuff-lane soft-steal policy
 and a browser output compressor. Briefly fading outgoing voices can overlap
 the active lane cap. Browser audio sounds different from locomotive speakers.
 Incomplete individual chuff sets may reuse available recordings at the correct
 cadence (complete packs keep numbered selection and skip missing chuffs).
+
+### Diesel notch transition details
+
+PMT 5.0.2 r381 uses a 120 ms sample-aligned takeover, 1000 ms outgoing
+source-rate ramp and content-dependent 120–300 ms target handoff. The
+browser implements those stages in a PCM composite (the old and takeover
+voices are identical in phase, so one continuous signal is equivalent to
+their constant-sum overlap). The target recording plays at its recorded
+speed after the handoff. No JS callback is needed mid-transition.
+
+Pitch analysis uses normalized autocorrelation at 22,050 Hz, 40–240 Hz,
+2048-sample windows, 250 ms edge trim and a median estimate of 3–5 windows.
+The same 0.25 confidence threshold, direction validation, 6–360 cent
+adjacent-notch range and median of valid positive family steps are used.
+If no valid measurement/family correction exists, use a waveform-matched
+110–120 ms non-pitch-glide handoff. Unlike the MCU, the browser computes
+matches from current decoded PCM rather than binary CSH sidecars;
+resampling, matching and the adaptive gain model are browser equivalents,
+not the firmware's bit-for-bit fixed-point DSP.
+
+The firmware command step delays (idle-to-notch 1.4 s, notch-up 1.1 s,
+notch-down 1.4 s, notch-to-idle 1.8 s) are preserved as minimum intervals.
+Because 120 ms takeover + 1000 ms ramp + handoff can exceed 1.1 s, the
+browser waits until the audible transition finishes before issuing the
+next adjacent notch. New throttle commands replace target demand, never
+interrupt an in-flight glide. Startup retains 0090's authored duration
+(with a short matched splice at its end) and waits for idle; on power-off,
+shutdown waits for startup and brake release, then splices to full 0091.
+While braking, prime mover demand follows the preview's decelerating
+throttle. Neutral still follows commanded throttle. Missing notch tracks
+retain the existing fallback selection.
 
 Recent browsers must support Web Audio, HTML dialog and native
 DecompressionStream with deflate-raw. If preview cannot load or decode the
@@ -85,14 +128,24 @@ positions plus re-press for every supplied three-part horn, and exercise the
 crossing pattern using a jittered scheduler. The optional sample-rate tests
 resample the fixtures to exercise common browser audio rates; this is not a
 measurement of a browser's own resampler or physical speaker output.
+Diesel checks cover all nine pitch summaries, all sixteen adjacent upward
+and downward handoffs, correction of invalid pitch direction, actual sample
+continuity and loop attachment, one-second pitch slope, fast demand changes,
+partial individual packs, full startup/shutdown, and simultaneous grade
+crossing plus diesel acceleration. Grade checks inspect the rendered
+four-burst PCM including release splice endpoints and quiet command gaps,
+final release, user override and a long simulated control-loop stall.
 
-Horn transition patch validation (2026-12-23): 12/12 tests at each of 22,050,
+Diesel/grade patch validation (2026-12-23): 15/15 tests at each of 22,050,
 44,100 and 48,000 Hz, 14 ZIPs, 121 WAVs, eight complete horn/whistle triplets.
-Worst measured 8 ms RMS dip relative to the quieter of the two corresponding
-overlap inputs: previous 35 ms linear attack overlap 7.23 dB; corrected attack
-overlap 0.60 dB; corrected sustain seam 0.41 dB; tested release overlaps 2.50 dB.
-These are sample-level measurements before the browser output compressor,
-not listening-test scores. No live browser/audio-device audition was performed.
+All 16 diesel transitions at each rate use the correct pitch direction;
+four transitions use the PMT-family-median correction (129 cents at these
+fixtures). Worst measured diesel handoff 8 ms RMS dip relative to the
+quieter overlap input: 2.61 dB at 22,050 Hz, 1.89 dB at 44,100 Hz, 3.76 dB
+at 48,000 Hz for the tested phase sequence. Horn attack/loop/release tests
+from the previous fix also pass at all three rates. These are sample-level
+measurements before the browser output compressor, not listening-test scores.
+No live browser/audio-device audition was performed.
 
 ## Browser acceptance (after deploying or serving the installer over HTTP/HTTPS)
 
@@ -104,8 +157,11 @@ not listening-test scores. No live browser/audio-device audition was performed.
    crossing. Hold the whistle through at least two sustain loops, then release;
    check rapid re-press and the long-long-short-long crossing. Brake to zero.
    Close while sounds are playing; audio must stop.
-3. Preview Starter Pack Diesel. Confirm startup to idle, progressive notches,
-   neutral revving, braking and shutdown. Test horn press/release and re-press.
+3. Preview Starter Pack Diesel. Wait for the full 0090 recording (about
+   30 seconds in the supplied starter pack). Test 0→100→0 throttle; listen
+   to each smooth notch ramp, then reverse demand mid-glide. Test neutral
+   revving, braking, shutdown and a simultaneous grade crossing. Test horn
+   press/release and re-press.
 4. Preview a numbered three-part whistle, TimmySmallLoco, Timmy Bell, All Aboard
    and the descriptive train-station sounds. Choose sound type and confirm
    manual assignment and direct WAV replay are usable.
@@ -115,10 +171,12 @@ not listening-test scores. No live browser/audio-device audition was performed.
 
 No firmware, sound archive, or upload service is included in this patch.
 
-## Incremental horn patch
+## Incremental diesel and grade-crossing patch
 
 Overlay the included `installer/audio/` files onto the existing installer
-source tree from the original simulator delivery. No other website file needs
+source tree from the original simulator delivery. The files incorporate
+the earlier horn-transition changes, so the patch works after either the
+original simulator or the previous horn patch. No other website file needs
 replacement. Hard-refresh the deployed page before testing so cached modules
-are not reused. This patch does not change firmware, raw samples, chuffs,
-diesel or brake logic.
+are not reused. This patch does not change firmware, raw samples, steam
+chuffs or standalone brake playback.

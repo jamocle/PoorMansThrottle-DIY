@@ -6,7 +6,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { readSoundZip, buildCatalog, trackNumber, CHUFF_TRACKS, individualTracks } from "../pmt-sound-pack.js";
-import { HornThreePart } from "../pmt-horn-audio.js";
+import { DieselThreePart, pitchSummary, planPitch, glideWindow, TAKEOVER_SECONDS, GLIDE_SECONDS, HANDOFF_MIN, HANDOFF_MAX } from "../pmt-diesel-audio.js";
+import { HornThreePart, GRADE_STARTS, GRADE_HOLDS } from "../pmt-horn-audio.js";
 import { AudioEngine, ThreePart } from "../pmt-audio-engine.js";
 import { SteamCadence, chuffBand, chuffTrack, mappedRate, chuffInterval, bedVolume, primeBand, primeStepDelay, LocomotiveAudio } from "../pmt-locomotive.js";
 
@@ -152,20 +153,28 @@ test("Brake intro and natural bell unchanged",async()=>{
     const bell=e.play(202,"bell",{loop:true,smooth:false});e.naturalStop(bell);assert.equal(bell.source.loop,false);assert.equal(e.resumeNatural("bell"),bell);assert.equal(bell.source.loop,true);
     e.stopAll();assert.equal(e.voices.size,0);await e.close();
 });
-test("Grade crossing schedules four bursts at PMT times, preserves gaps, and can stop",()=>{
+test("Grade crossing is one audio-clock phrase, four blasts and cancellation",()=>{
     const e=fakeAudio([211,212,213,202],1),l=new LocomotiveAudio(e,"steam");
-    l.startGrade();const origin=l.horn.voice.when;
-    advance(l,0,10,.02);
-    const attacks=e.context.starts.filter(({source})=>source.loop&&source.buffer===l.horn.cached.prepared.held.buffer);
-    assert.equal(attacks.length,4);
-    [0,2.4,4.8,5.8].forEach((offset,i)=>assert.ok(Math.abs(attacks[i].t-origin-offset)<.04));
-    const releases=[...e.voices].filter(v=>v.file.track===213);
-    assert.equal(releases.length,4);
-    for(let i=0;i<3;i++)assert.ok(releases[i].end<=attacks[i+1].t-.05);
+    l.startGrade();const origin=l.horn.voice.when,voice=l.horn.voice;
+    assert.equal(voice.source.loop,false);
+    const grade=l.horn.gradeCache.grade;
+    assert.deepEqual(grade.bursts.map(b=>b.start),GRADE_STARTS.map(t=>Math.round(t*grade.rate)));
+    // Deliberately skip every control tick during the phrase: Web Audio has
+    // already received all four blasts in the correct order and spacing.
+    e.context.currentTime=origin+10;
+    l.tick(e.now,.05);
+    assert.equal(e.context.starts.filter(s=>s.source===voice.source).length,1);
     assert.equal(l.grade.hornDone,true);
-    advance(l,10.02,13.1,.02);assert.equal(l.grade,null);
-    l.startGrade();advance(l,13.12,14,.02);l.stop();
-    const count=e.context.starts.length;advance(l,14.02,20,.02);
+    advance(l,origin+11,origin+13.1,.02);assert.equal(l.grade,null);
+    l.startGrade();const gradeVoice=l.horn.voice;
+    e.context.currentTime=gradeVoice.when+1;
+    l.setHorn(true);assert.equal(l.grade,null);
+    assert.equal(l.horn.state,"intro");assert.equal(gradeVoice.end,l.horn.voice.when);
+    l.startGrade();const restarted=l.horn.voice;
+    e.context.currentTime=restarted.when+.2;
+    l.setBell(false);assert.equal(l.grade,null);assert.ok(restarted.end<=e.now+.035+1e-8);
+    l.stop();const count=e.context.starts.length;
+    advance(l,e.now+.05,e.now+10,.05);
     assert.equal(e.voices.size,0);assert.equal(e.context.starts.length,count);
 });
 test("Audio adapter limits rhythmic active voices and applies .set gain",()=>{
@@ -188,6 +197,73 @@ test("Diesel startup, sequential notch timing, neutral, shutdown",()=>{
     advance(l,.65,1);assert.equal(l.notch,1);advance(l,1.05,2.25);assert.equal(l.notch,1);advance(l,2.3,2.5);assert.equal(l.notch,2);
     advance(l,2.55,11);assert.equal(l.notch,8);
     l.setPower(false);advance(l,11.05,12.5);assert.equal(l.diesel.state,"off");assert.equal(l.power,false);
+});
+function sine(engine,track,hz,seconds=2){
+    const rate=engine.context.sampleRate||22050,b=new FakeBuffer(1,Math.round(seconds*rate),rate);
+    for(let i=0;i<b.length;i++)b.channels[0][i]=.3*Math.sin(i*2*Math.PI*hz/rate);
+    engine.buffers.set(engine.getTrack(track),b);return b;
+}
+test("PMT pitch estimator and family median correction, including low confidence",()=>{
+    const e=fakeAudio([100,101,102,103,104]);
+    const a=pitchSummary(sine(e,100,58)),b=pitchSummary(sine(e,101,62));
+    assert.ok(Math.abs(a.hz-58)<1);assert.ok(a.confidence>.9);
+    assert.ok(Math.abs(b.hz-62)<1);
+    assert.equal(pitchSummary(e.buffers.get(e.getTrack(104))),null);
+    const table=new Map([[100,{hz:55,confidence:.8}],[101,{hz:60,confidence:.8}],[102,{hz:65,confidence:.8}],[103,{hz:48,confidence:.8}]]);
+    assert.equal(planPitch(100,101,table).source,"measured");
+    const up=planPitch(102,103,table),down=planPitch(103,102,table);
+    assert.equal(up.source,"family-median");assert.ok(up.ratio>1&&down.ratio<1);
+    assert.equal(up.cents,-down.cents);
+    assert.equal(planPitch(103,104,table).source,"standard");
+});
+test("Diesel one-second linear varispeed, preserved 120ms takeover and native target loop",()=>{
+    const e=fakeAudio([100,101]);sine(e,100,55);sine(e,101,60);
+    const d=new DieselThreePart(e);d.start();
+    const previous=d.voice;
+    e.context.currentTime=.3;
+    assert.equal(d.retarget(101,e.now+.04),true);
+    const m=d.lastTransition,v=d.voice,rate=m.rate;
+    assert.equal(m.hold,Math.round(TAKEOVER_SECONDS*rate));
+    assert.equal(m.ramp,Math.round(GLIDE_SECONDS*rate));
+    assert.ok(m.fade/rate>=HANDOFF_MIN-1/rate&&m.fade/rate<=HANDOFF_MAX+1/rate);
+    assert.equal(previous.end,v.when);
+    const samples=v.source.buffer.getChannelData(0);
+    const unchanged=readVoice(previous,v.when,m.hold);
+    for(let i=0;i<unchanged.length;i++)assert.ok(Math.abs(samples[i]-unchanged[i])<1e-6);
+    const crossings=(start,n)=>{
+        const points=[];
+        for(let i=start+1;i<start+n;i++)if(samples[i-1]<=0&&samples[i]>0)
+            points.push(i-1-samples[i-1]/(samples[i]-samples[i-1]));
+        return (points.length-1)*rate/(points.at(-1)-points[0]);
+    };
+    assert.ok(crossings(m.hold,Math.round(rate*.25))<crossings(m.hold+Math.round(rate*.75),Math.round(rate*.25)));
+    assert.equal(Math.round(v.source.loopStart*rate),m.bridgeFrames);
+    assert.equal(d.retarget(100,v.when+.2),false,"do not interrupt a glide");
+    e.context.currentTime=d.busyUntil+.01;
+    assert.equal(d.retarget(100,e.now+.04),true);
+    assert.ok(d.lastTransition.plan.ratio<1);
+    d.reset();e.stopAll();assert.equal(e.voices.size,0);
+});
+test("Diesel latest throttle demand, missing tracks, shutdown during startup/glide",()=>{
+    const e=fakeAudio([90,91,...Array.from({length:9},(_,i)=>100+i)],.3);
+    for(let i=0;i<9;i++)sine(e,100+i,55+i*2);
+    const l=new LocomotiveAudio(e,"diesel");l.setPower(true);l.setThrottle(100);
+    advance(l,0,1.1);assert.equal(l.notch,1);
+    const first=l.diesel.voice;l.setThrottle(0);advance(l,1.15,2.15);
+    assert.equal(l.notch,1);assert.equal(l.diesel.voice,first);
+    advance(l,2.2,4.5);assert.equal(l.notch,0);
+    l.setThrottle(100);advance(l,4.55,5.0);
+    l.setPower(false);advance(l,5.05,11);assert.equal(l.diesel.state,"off");
+    const partial=fakeAudio([101]);sine(partial,101,55);
+    const solo=new LocomotiveAudio(partial,"diesel",true);solo.mode="diesel";
+    solo.setPower(true);solo.setNeutral(true);solo.setThrottle(100);
+    advance(solo,0,15);assert.equal(solo.notch,8);assert.equal(partial.context.starts.length,1);
+    solo.setPower(false);advance(solo,15.05,16);assert.equal(solo.diesel.state,"off");
+    const u=fakeAudio([90,91,100,80,81,82],1),startup=new LocomotiveAudio(u,"diesel");
+    startup.setPower(true);startup.setThrottle(25);startup.setPower(false);
+    advance(startup,0,.8);assert.equal(startup.diesel.state,"intro");assert.equal(startup.brake.active,false);
+    advance(startup,.85,1.3);assert.equal(startup.brake.active,true);
+    advance(startup,1.35,5.5);assert.equal(startup.diesel.state,"off");
 });
 test("Steam idle/bed, brake arrival, single sound partial chuff",()=>{
     const e=fakeAudio([...CHUFF_TRACKS,93,94,95,190,80,81,82]);
@@ -297,25 +373,38 @@ function verifyGrade(engine,name) {
     const loco=new LocomotiveAudio(engine,"steam");
     const initial=engine.context.starts.length;
     loco.startGrade();
-    const origin=loco.horn.voice.when;
-    // Equivalent to the production 50 ms control step with a 70 ms horizon,
-    // but vary main-thread polling intervals and let Web Audio own the joins.
-    let next=origin,now=engine.now,i=0;
-    while(now<origin+13.25) {
-        engine.context.currentTime=now;
-        while(next<=now+.07){loco.tick(next,.05);next+=.05;}
+    const voice=loco.horn.voice,origin=voice.when,grade=loco.horn.gradeCache.grade;
+    const {bursts,rate}=grade, data=voice.source.buffer.getChannelData(0);
+    assert.equal(voice.source.loop,false,name);
+    assert.equal(voice.source.buffer,grade.shape.buffer,name);
+    assert.equal(bursts.length,4,name);
+    const held=loco.horn.cached.prepared.held;
+    // Validate the actual PCM, not just command timestamps.
+    for(let i=0;i<4;i++){
+        const b=bursts[i],on=Math.round(GRADE_STARTS[i]*rate),off=on+Math.round(GRADE_HOLDS[i]*rate);
+        assert.equal(b.start,on,name);
+        assert.ok(b.release>=off+Math.round(.04*rate)-1 && b.release<=off+Math.round(.065*rate)+2,name+" release timing");
+        const before=readVoice({source:{buffer:held.buffer,loop:true,loopStart:held.start,loopEnd:held.buffer.duration},when:0},(b.release-b.start)/rate,1)[0];
+        assert.ok(Math.abs(before-data[b.release])<1e-6,name+" grade release continuity");
+        assert.ok(rms(data,on+Math.round(.06*rate),Math.round(.05*rate))>1e-4,name+" audible attack");
+        if(i<3){
+            const next=bursts[i+1].start;
+            assert.ok(b.end<=next-Math.round(.06*rate)+1,name+" crossing gap");
+            assert.equal(rms(data,b.end,next-b.end),0,name+" intentional quiet");
+        }
+    }
+    assert.equal(data.at(-1),engine.buffers.get(engine.getTrack(213)).getChannelData(0).at(-1),name+" final authored release");
+    // Long main-thread stall across the first two commands.
+    engine.context.currentTime=origin+5;
+    loco.tick(engine.now,.05);
+    assert.equal(engine.context.starts.slice(initial).filter(s=>s.source===voice.source).length,1);
+    let now=origin+5,i=0;
+    while(now<origin+13.25){
+        engine.context.currentTime=now;loco.tick(now,.05);
         now+=[.007,.023,.018,.037][i++%4];
     }
-    const held=loco.horn.cached.prepared.held.buffer;
-    const attacks=engine.context.starts.slice(initial).filter(({source})=>source.loop&&source.buffer===held);
-    assert.equal(attacks.length,4,name);
-    const releases=[...engine.voices].filter(v=>v.file.track===213);
-    assert.equal(releases.length,4,name);
-    [0,2.4,4.8,5.8].forEach((offset,i)=>assert.ok(Math.abs(attacks[i].t-origin-offset)<.035,name+" grade timing"));
-    for(let i=0;i<3;i++)assert.ok(releases[i].end<=attacks[i+1].t-.05,name+" grade gap");
     assert.equal(loco.grade,null,name);
-    loco.stop();
-    assert.equal(engine.voices.size,0);
+    loco.stop();assert.equal(engine.voices.size,0);
 }
 test("Mixed sample rates/channels, native loop and individual reassignment",()=>{
     const engine=fakeAudio([211,212,213],.4);
@@ -337,6 +426,62 @@ test("Mixed sample rates/channels, native loop and individual reassignment",()=>
     horn.start();assert.notEqual(horn.prepared,prepared);
     horn.reset();
 });
+function verifyDieselPCM(engine,name) {
+    engine.stopAll();
+    const diesel=new DieselThreePart(engine);diesel.start();
+    const startup=diesel.voice,rate=diesel.rate,intro=engine.buffers.get(engine.getTrack(90));
+    assert.ok(Math.abs(diesel.sustainAt-startup.when-intro.duration)<1/rate+1e-8,name);
+    assert.ok(Math.abs(startup.source.loopStart-(startup.source.buffer.length/rate-diesel.cycle(100)[0].length/rate))<1e-8);
+    for(const p of diesel.summaries.values())assert.ok(p&&p.confidence>=.25,name+" pitch summary");
+    console.log("Diesel pitch summaries: "+[...diesel.summaries].map(([id,p])=>id+"="+p.hz.toFixed(2)+"Hz").join(" "));
+    engine.context.currentTime=diesel.sustainAt+.1;diesel.tick(engine.now);
+    let worst=0,corrected=0;
+    for(const target of [101,102,103,104,105,106,107,108,107,106,105,104,103,102,101,100]){
+        const old=diesel.voice,from=diesel.sustain;
+        engine.context.currentTime=Math.max(engine.now,diesel.busyUntil+.04);
+        const at=engine.now+.065;
+        assert.ok(diesel.retarget(target,at),name+" notch "+target);
+        const m=diesel.lastTransition,voice=diesel.voice,cycle=diesel.cycle(target)[0];
+        assert.ok(Math.sign(m.plan.cents)===Math.sign(target-from),name+" pitch direction "+from+"->"+target);
+        if(m.plan.source==="family-median")corrected++;
+        const data=voice.source.buffer.getChannelData(0),prefix=m.hold+m.ramp;
+        assert.equal(old.end,voice.when,name+" clock-contiguous handoff");
+        assert.equal(data[0],readVoice(old,voice.when,1)[0],name+" phase-contiguous start");
+        assert.equal(data[m.bridgeFrames-1],cycle[(m.ingress+m.fade-1)%cycle.length],name+" target handoff final sample");
+        assert.equal(data[m.bridgeFrames],cycle[(m.ingress+m.fade)%cycle.length],name+" target continuation");
+        assert.equal(data.at(-1),data[m.bridgeFrames-1],name+" native loop continuation");
+        const a=glideWindow(old,Math.round((voice.when-old.when)*rate),m.bridgeFrames,m.hold,m.ramp,m.plan.ratio)[0];
+        const b=Float32Array.from({length:m.fade},(_,i)=>cycle[(m.ingress+i)%cycle.length]);
+        const dip=worstDip(data.subarray(prefix,m.bridgeFrames),a,prefix,b,0,m.fade,rate);
+        worst=Math.min(worst,dip);
+        console.log("Diesel "+from+"->"+target+": "+m.plan.cents+" cents ("+m.plan.source+"), "+(m.fade*1000/rate).toFixed(0)+"ms handoff, "+dip.toFixed(2)+"dB dip");
+    }
+    assert.ok(corrected>=2,name+" pitch-family correction");
+    console.log("Diesel worst tested handoff dip "+worst.toFixed(2)+" dB");
+    assert.ok(worst>=-5,name+" excessive notch blend dip "+worst.toFixed(2));
+    diesel.release(engine.now);
+    engine.context.currentTime+=.05;diesel.tick(engine.now);
+    assert.equal(diesel.state,"outro");assert.equal(diesel.voice.file.track,91);
+    assert.equal(diesel.voice.source.buffer.getChannelData(0).at(-1),engine.buffers.get(engine.getTrack(91)).getChannelData(0).at(-1));
+    engine.context.currentTime=diesel.voice.end+.05;diesel.tick(engine.now);assert.equal(diesel.state,"off");
+    diesel.reset();engine.stopAll();
+}
+function verifyConcurrentDieselGrade(engine,name) {
+    const loco=new LocomotiveAudio(engine,"diesel");
+    loco.setPower(true);loco.setNeutral(true);loco.setThrottle(100);
+    const origin=loco.diesel.sustainAt;
+    engine.context.currentTime=origin+.1;loco.tick(engine.now,.05);
+    loco.startGrade();const grade=loco.grade.voice;
+    let t=grade.when+.02;
+    advance(loco,t,t+13.5,.05);
+    assert.equal(loco.notch,8,name);
+    assert.equal(loco.diesel.state,"sustain",name);
+    assert.equal(loco.grade,null,name);
+    assert.ok(loco.diesel.voice.source.loop,name);
+    assert.equal(grade.source.loop,false,name);
+    assert.ok(loco.diesel.lastTransition.plan.ratio>1,name);
+    loco.stop();assert.equal(engine.voices.size,0);
+}
 const root=process.env.PMT_SOUND_FIXTURES;
 test("All supplied published ZIPs: bounded extraction, CRC, mapped tracks, decode and raw audition", {skip:!root}, async()=>{
     let packs=0,total=0;
@@ -372,6 +517,7 @@ test("All supplied published ZIPs: bounded extraction, CRC, mapped tracks, decod
                     loco.stop();
                     assert.equal(engine.voices.size,0);
                 }
+                if(name==="Starter_Pack_Diesel.zip"){verifyDieselPCM(engine,name);verifyConcurrentDieselGrade(engine,name);}
                 if ([211,212,213].every(id=>catalog.tracks.has(id))) {
                     const horn=new HornThreePart(engine);
                     const t=engine.now;

@@ -2,95 +2,11 @@
 // PMT FW 5.0.2 r381 reference: managed three-part ingress search (450 ms),
 // content-based crossfade, release grace (40 ms) and direct intro-to-outro.
 // This is browser PCM preparation, not a byte-for-byte ESP32 DSP port.
-import { clamp } from "./pmt-audio-engine.js";
+import { align, frames, pcm, makeBuffer, match, blend, voiceWindow } from "./pmt-audio-pcm.js";
 
 const INGRESS_SECONDS = .45;
 const RELEASE_GRACE = .04;
 const CLOCK_LEAD = .015;
-const frames = (seconds, rate) => Math.round(seconds * rate);
-const align = (seconds, rate) => Math.ceil(seconds * rate - 1e-7) / rate;
-
-// decodeAudioData normally already uses the context sample rate. Normalize
-// mixed-rate/channel individual assignments as well, without altering files.
-function pcm(buffer, rate, channels) {
-    const length = Math.max(1, Math.round(buffer.duration * rate));
-    return Array.from({ length: channels }, (_, ch) => {
-        const source = buffer.getChannelData(Math.min(ch, buffer.numberOfChannels - 1));
-        if (buffer.sampleRate === rate) return source;
-        const data = new Float32Array(length);
-        for (let i = 0; i < length; i++) {
-            const p = i * buffer.sampleRate / rate;
-            const lo = Math.min(source.length - 1, Math.floor(p));
-            const hi = Math.min(source.length - 1, lo + 1);
-            data[i] = source[lo] + (source[hi] - source[lo]) * (p - Math.floor(p));
-        }
-        return data;
-    });
-}
-
-function makeBuffer(context, data, rate) {
-    const buffer = context.createBuffer(data.length, data[0].length, rate);
-    data.forEach((channel, ch) => buffer.getChannelData(ch).set(channel));
-    return buffer;
-}
-
-// Compare corresponding PCM, including phase and relative signal level.
-// Sparse coarse search plus sample-granular refinement bounds CPU work even
-// at 48 kHz. All channels contribute; no frequency/pitch alteration.
-function stats(a, ai, b, bi, n, stride = 1) {
-    let aa = 0, bb = 0, ab = 0, diff = 0;
-    for (let ch = 0; ch < a.length; ch++) {
-        const x = a[ch], y = b[ch];
-        for (let i = 0; i < n; i += stride) {
-            const l = x[ai + i], r = y[bi + i];
-            aa += l*l; bb += r*r; ab += l*r;
-            diff += (l-r)*(l-r);
-        }
-    }
-    const correlation = aa > 1e-12 && bb > 1e-12 ? clamp(ab / Math.sqrt(aa*bb), -1, 1) : 0;
-    return { correlation, error: diff / Math.max(aa + bb, 1e-12) };
-}
-
-// Search either the incoming head (attack/loop seams), or the outgoing time
-// (release). Keep the authored release head, and prefer earlier good joins.
-function match(a, ai, b, bi, n, search, rate, moveOutgoing = false) {
-    let best = 0, bestScore = Infinity;
-    const stride = Math.max(1, Math.floor(n / 256));
-    const step = Math.max(1, frames(.001, rate));
-    const evaluate = offset => {
-        const x = ai + (moveOutgoing ? offset : 0), y = bi + (moveOutgoing ? 0 : offset);
-        const { error } = stats(a,x,b,y,n,stride);
-        // A strong overall match can still hide a momentary phase reversal
-        // near the middle of the blend. Penalize local mismatch there.
-        const window = Math.max(1,Math.floor(n/5));
-        let local = 0;
-        for (let i=window;i+window<=n-window;i+=window)
-            local = Math.max(local,stats(a,x+i,b,y+i,window,stride).error);
-        const score = .65*error + .35*local + .12 * offset / Math.max(1, search);
-        if (score < bestScore) { bestScore = score; best = offset; }
-    };
-    for (let offset = 0; offset <= search; offset += step) evaluate(offset);
-    evaluate(search);
-    const coarse = best;
-    for (let offset = Math.max(0, coarse-step); offset <= Math.min(search, coarse+step); offset++) evaluate(offset);
-    return best;
-}
-
-// A smoothed linear mix for correlated waves; near equal-power for unrelated
-// waves. Limit compensation to sqrt(2), never boost an anti-phase cancellation
-// without bound. Endpoints are exactly the original samples at their times.
-function blend(target, ti, a, ai, b, bi, n) {
-    if (n < 2) return;
-    // Use the correlation of this overlap across all channels.
-    const rho = Math.max(0, stats(a, ai, b, bi, n).correlation);
-    for (let i = 0; i < n; i++) {
-        const x = i / (n - 1), t = x*x*(3-2*x);
-        const g = 1 / Math.sqrt((1-t)**2 + t*t + 2*rho*t*(1-t));
-        for (let ch = 0; ch < target.length; ch++)
-            target[ch][ti+i] = g * ((1-t)*a[ch][ai+i] + t*b[ch][bi+i]);
-    }
-}
-
 function overlap(rate, a, b) {
     return Math.max(0, Math.min(frames(.045, rate), Math.floor(a / 3), Math.floor(b / 3)));
 }
@@ -140,26 +56,10 @@ export function prepareHorn(context, attack, sustain, release) {
     };
 }
 
-function voiceWindow(voice, frame, count) {
-    const source = voice.source, buffer = source.buffer;
-    const rate = buffer.sampleRate;
-    const start = frames(source.loopStart, rate);
-    const end = frames(source.loopEnd, rate);
-    return Array.from({ length:buffer.numberOfChannels }, (_, ch) => {
-        const data = buffer.getChannelData(ch), values = new Float32Array(count);
-        for (let i=0; i<count; i++) {
-            let p = frame+i;
-            if (source.loop && p >= end) p = start + (p-start) % (end-start);
-            if (p >= 0 && p < data.length) values[i] = data[p];
-        }
-        return values;
-    });
-}
-
 // A release buffer begins with the actual outgoing audio at the handoff
 // clock, then blends into 0213. It ends with the complete authored tail,
 // unless a scheduled crossing blast needs to leave a deliberate quiet gap.
-function prepareRelease(context, prepared, voice, earliest, endBy) {
+function prepareRelease(context, prepared, voice, earliest, endBy, taperSeconds = .06) {
     const { rate, release } = prepared;
     const n = overlap(rate, release[0].length, prepared.introFrames);
     const search = frames(.025, rate);
@@ -172,17 +72,56 @@ function prepareRelease(context, prepared, voice, earliest, endBy) {
     const result = release.map(c => c.slice(0,length));
     if (n >= 2) blend(result,0,outgoing,delay,release,0,Math.min(n,length));
     if (length < release[0].length) {
-        const fade = Math.min(length,frames(.06,rate));
-        for (const c of result) for (let i=0;i<fade;i++)
-            c[length-fade+i] *= fade > 1 ? 1-i/(fade-1) : 0;
+        const fade = Math.min(length,frames(taperSeconds,rate));
+        for (const c of result) for (let i=0;i<fade;i++) {
+            const x = fade > 1 ? i/(fade-1) : 1;
+            c[length-fade+i] *= taperSeconds > .06 ? 1-x*x*(3-2*x) : 1-x;
+        }
     }
     return { when, shape:{ buffer:makeBuffer(context,result,rate), start:0 } };
 }
 
+// PMT crossing: 2.0, 2.0, 0.6, 2.5 s requests with 0.4 s off
+// intervals. Render every attack/loop/release on one PCM clock so browser
+// scheduler jitter cannot insert a break, skip a blast or shift a gap.
+export const GRADE_STARTS = [0,2.4,4.8,5.8];
+export const GRADE_HOLDS = [2,2,.6,2.5];
+
+export function prepareGrade(context, prepared) {
+    const { rate, held } = prepared;
+    const virtual = {when:0,source:{buffer:held.buffer,loop:true,loopStart:held.start,loopEnd:held.buffer.duration}};
+    const bursts = GRADE_STARTS.map((time,i)=>{
+        const start = frames(time,rate);
+        const hold = GRADE_HOLDS[i];
+        // Keep PMT manual release grace; for the first three blasts fit a
+        // naturally tapered release into the command gap, leaving 60 ms
+        // quiet before re-attack. Final 0213 plays to its authored end.
+        const cutoff = i<3 ? GRADE_STARTS[i+1]-time-.06 : Infinity;
+        const release = prepareRelease(context,prepared,virtual,align(hold+RELEASE_GRACE,rate),cutoff,.18);
+        const releaseFrame = frames(release.when,rate);
+        const body = voiceWindow(virtual,0,releaseFrame);
+        const tail = release.shape.buffer;
+        return {start,releaseFrame,body,tail,end:start+releaseFrame+tail.length};
+    });
+    const length = bursts.at(-1).end;
+    const data = Array.from({length:held.buffer.numberOfChannels},()=>new Float32Array(length));
+    for (const burst of bursts) {
+        const fade = Math.min(frames(.005,rate),burst.body[0].length);
+        for (let ch=0;ch<data.length;ch++) {
+            const body=burst.body[ch];
+            for(let i=0;i<fade;i++)body[i]*=i/Math.max(1,fade-1);
+            data[ch].set(body,burst.start);
+            data[ch].set(burst.tail.getChannelData(ch),burst.start+burst.releaseFrame);
+        }
+    }
+    return { shape:{buffer:makeBuffer(context,data,rate),start:0},
+        bursts:bursts.map(b=>({start:b.start,release:b.start+b.releaseFrame,end:b.end})),rate };
+}
+
 // If the user re-presses while a release is still audible, start a fresh
 // attack but join its head from the currently playing sample, not silence.
-function prepareRestart(context, prepared, outgoing, at) {
-    const { rate, held } = prepared;
+function prepareRestart(context, prepared, outgoing, at, held = prepared.held) {
+    const { rate } = prepared;
     const n = Math.min(frames(.025,rate), Math.floor(prepared.introFrames/3));
     if (n < 2) return held;
     const base = frames(at-outgoing.when,rate);
@@ -204,6 +143,7 @@ export class HornThreePart {
         this.releaseAt = Infinity;
         this.endBy = Infinity;
         this.cached = null;
+        this.gradeCache = null;
     }
     get active() { return this.state !== "off"; }
 
@@ -220,10 +160,10 @@ export class HornThreePart {
             this.desired = true;
             this.releaseAt = Infinity;
             this.endBy = Infinity;
-            return;
+            return true;
         }
         const prepared = this.prepare();
-        if (!prepared) return;
+        if (!prepared) return false;
         let at = align(Math.max(when,this.engine.now+CLOCK_LEAD),prepared.rate);
         const old = [this.voice,this.previous].filter(Boolean);
         const outgoing = old.find(v=>v.when<=at && v.end>at);
@@ -237,7 +177,7 @@ export class HornThreePart {
             matched = false;
         }
         const voice = this.engine.play(211,"horn",{ when:at, loop:true, prepared:shape, fade:matched?0:.005 });
-        if (!voice) return;
+        if (!voice) return false;
         // Cancel pending and playing horn sources, even if a release had
         // already scheduled their stop time. Keep other audio untouched.
         for (const v of old) {
@@ -252,6 +192,40 @@ export class HornThreePart {
         this.releaseAt = Infinity;
         this.endBy = Infinity;
         this.sustainAt = voice.when+prepared.introFrames/prepared.rate;
+        return true;
+    }
+
+    startGrade(when = this.engine.now) {
+        const prepared = this.prepare();
+        if (!prepared) return null;
+        if (this.gradeCache?.prepared !== prepared)
+            this.gradeCache = {prepared,grade:prepareGrade(this.engine.context,prepared)};
+        const grade = this.gradeCache.grade;
+        const old = [this.voice,this.previous].filter(Boolean);
+        let at = align(Math.max(when,this.engine.now+CLOCK_LEAD),prepared.rate);
+        const outgoing = old.find(v=>v.when<=at && v.end>at);
+        let shape = outgoing ? prepareRestart(this.engine.context,prepared,outgoing,at,grade.shape) : grade.shape;
+        let matched = !!outgoing;
+        if (at<=this.engine.now) {
+            at=align(this.engine.now+CLOCK_LEAD,prepared.rate);
+            shape=grade.shape; matched=false;
+        }
+        const voice=this.engine.play(211,"horn",{when:at,prepared:shape,fade:matched?0:.005});
+        if(!voice)return null;
+        for(const v of old) {
+            if(!matched && v.when<voice.when && !v.stopping)this.engine.stop(v,voice.when,.015);
+            else this.engine.stopAt(v,voice.when);
+        }
+        this.voice=voice; this.previous=null; this.prepared=prepared;
+        this.state="crossing"; this.desired=false;
+        this.releaseAt=Infinity; this.endBy=Infinity;
+        return voice;
+    }
+
+    cancelGrade() {
+        if(this.state!=="crossing")return;
+        this.engine.stop(this.voice,this.engine.now,.035);
+        this.state="outro";
     }
 
     release(when = this.engine.now, endBy = Infinity) {
@@ -294,7 +268,7 @@ export class HornThreePart {
             this.state = "outro";
             this.releaseAt = Infinity;
         }
-        if (this.state === "outro" && this.engine.now >= this.voice.end) {
+        if ((this.state === "outro" || this.state === "crossing") && this.engine.now >= this.voice.end) {
             this.state = "off"; this.voice = null; this.previous = null;
         }
     }

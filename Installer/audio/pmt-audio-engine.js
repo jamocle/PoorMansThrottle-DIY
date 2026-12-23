@@ -150,7 +150,7 @@ export class AudioEngine {
         } catch { /* source already ended */ }
     }
 
-    // Horn PCM joins contain their own envelope; this stops the outgoing
+    // Managed horn/diesel PCM joins contain their own envelope; this stops the outgoing
     // source exactly at the replacement's start, including a pending stop.
     stopAt(voice, when = this.now) {
         if (!voice || !this.voices.has(voice)) return;
@@ -203,7 +203,7 @@ export class AudioEngine {
     }
 }
 
-// Generic attack/sustain/release controller for brake and diesel.
+// Generic attack/sustain/release controller used by the brake engine.
 // The firmware's exact content-derived splice and .csh DSP are not emulated;
 // start/stop lifecycle and sound selection are kept, with bounded crossfades.
 export class ThreePart {

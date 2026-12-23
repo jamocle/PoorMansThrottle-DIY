@@ -1,6 +1,7 @@
 // Audio-only scheduler port from PoorMansThrottle.ino, FW 5.0.2 r381.
 // The four-phase counter is only a recording selector, not a wheel simulation.
 import { clamp, ThreePart } from "./pmt-audio-engine.js";
+import { DieselThreePart } from "./pmt-diesel-audio.js";
 import { HornThreePart } from "./pmt-horn-audio.js";
 import { CHUFF_TRACKS, trackRange } from "./pmt-sound-pack.js";
 
@@ -67,7 +68,6 @@ export class SteamCadence {
 }
 
 const STEAM_STEP = .05;
-const HORN_TIMES = [2, .4, 2, .4, .6, .4, 2.5];
 const randomInt = (min, max) => min + Math.floor(Math.random() * (max - min + 1));
 
 export class LocomotiveAudio {
@@ -78,7 +78,7 @@ export class LocomotiveAudio {
         this.cadence = new SteamCadence();
         this.horn = new HornThreePart(engine);
         this.brake = new ThreePart(engine, "brake", 80, 81, 82, { fullIntro:true });
-        this.diesel = new ThreePart(engine, "diesel", 90, 100, 91, { fullIntro:true, grace:0 });
+        this.diesel = new DieselThreePart(engine);
         this.mode = individual ? "custom" : "pack";
         this.throttle = 0;
         this.applied = 0;
@@ -149,14 +149,18 @@ export class LocomotiveAudio {
             if (this.dieselMode && this.hasDiesel && !this.diesel.active) {
                 this.notch = 0;
                 this.diesel.sustain = this.dieselTrack(0);
-                this.diesel.start();
-                this.notchDue = this.engine.now + .9;
+                if(!this.diesel.start()){this.power=false;return;}
+                this.notchDue = this.diesel.voice.when + .9;
             }
         } else if (this.dieselMode && this.power) {
             this.shuttingDown = true;
             this.throttle = 0;
-            if (this.applied > 0) this.setBrake(true);
-            else if (!this.brake.active) { this.power = false; this.diesel.release(); }
+            this.neutral = false;
+            // PMT completes 0090 before initiating shutdown braking.
+            if(this.diesel.state!=="intro"){
+                if(this.applied>0)this.setBrake(true);
+                else if(!this.brake.active){this.power=false;this.diesel.release();}
+            }
         } else {
             this.power = false;
             this.setThrottle(0);
@@ -170,9 +174,12 @@ export class LocomotiveAudio {
         if (!value) { this.brake.release(); this.throttle = Math.round(this.applied); }
     }
     setHorn(value, manual = true, when = this.engine.now) {
-        if (manual) { this.cancelGrade(); this.hornPulseDue = Infinity; }
+        const overriding = manual && !!this.grade && value;
+        if (manual) { this.cancelGrade(overriding); this.hornPulseDue = Infinity; }
         if (!this.hasHorn) return;
-        if (value) this.horn.start(when); else this.horn.release(when);
+        if (value) {
+            if(!this.horn.start(when,overriding) && overriding)this.horn.cancelGrade();
+        } else this.horn.release(when);
     }
     setBell(value, manual = true) {
         if (manual) this.cancelGrade();
@@ -189,38 +196,28 @@ export class LocomotiveAudio {
 
     startGrade() {
         if (!this.hasHorn) return;
-        this.cancelGrade();
+        // Retain a sounding horn until the new sample-matched phrase starts.
+        // If admission fails, preserve the existing phrase and bell state.
+        const voice=this.horn.startGrade();
+        if(!voice)return;
         this.hornPulseDue = Infinity;
-        this.horn.start(this.engine.now,true);
-        const now = this.horn.voice?.when ?? this.engine.now;
-        this.grade = { index:0, due:now + HORN_TIMES[0], bellUntil:now+13, hornDone:false };
+        this.grade={voice,bellUntil:voice.when+13,hornDone:false};
         this.setBell(true,false);
     }
 
-    cancelGrade() {
+    cancelGrade(replaceHorn = false) {
         if (!this.grade) return;
         this.grade = null;
-        this.horn.release();
+        if(!replaceHorn)this.horn.cancelGrade();
         this.setBell(false,false);
     }
     updateGrade(now) {
-        if (!this.grade) return;
-        const g = this.grade;
-        if (!g.hornDone && now >= g.due) {
-            g.index++;
-            if (g.index % 2 === 0 && g.index < HORN_TIMES.length) this.horn.start(g.due,true);
-            else {
-                // The PMT command gap remains 400 ms. An authored release
-                // longer than the gap is tapered before the next attack.
-                const endBy = g.index < HORN_TIMES.length ? g.due + HORN_TIMES[g.index] - .06 : Infinity;
-                this.horn.release(g.due,endBy);
-            }
-            if (g.index >= HORN_TIMES.length) g.hornDone = true;
-            else g.due += HORN_TIMES[g.index];
-        }
-        if (now >= g.bellUntil) {
+        if(!this.grade)return;
+        const g=this.grade;
+        g.hornDone=this.engine.now>=g.voice.end;
+        if(this.engine.now>=g.bellUntil) {
             this.setBell(false,false);
-            if (g.hornDone) this.grade = null;
+            if(g.hornDone)this.grade=null;
         }
     }
 
@@ -252,20 +249,29 @@ export class LocomotiveAudio {
     dieselTick(now) {
         this.diesel.tick(now);
         if (this.shuttingDown) {
+            if(this.diesel.state==="intro")return;
+            if(this.power && this.applied>0 && !this.braking)this.setBrake(true);
             if (this.applied <= 0 && !this.brake.active && this.power) {
                 this.power=false;
                 this.diesel.release(now);
             }
             if (!this.diesel.active && !this.power) this.shuttingDown=false;
-            return;
         }
-        if (!this.power || this.diesel.state !== "sustain" || now < this.notchDue) return;
+        // The firmware keeps the prime mover following motion demand during
+        // shutdown braking, then plays 0091 once 0082 has finished.
+        if (!this.power || this.diesel.state !== "sustain" || now < this.notchDue || now < this.diesel.busyUntil) return;
         const target=primeBand(this.neutral ? this.throttle : this.applied);
         if (target === this.notch) return;
-        const previous=this.notch;
-        this.notch+=Math.sign(target-this.notch);
-        this.diesel.retarget(this.dieselTrack(this.notch),now);
-        this.notchDue=now+primeStepDelay(previous,this.notch);
+        const previous=this.notch,next=previous+Math.sign(target-previous);
+        if(!this.diesel.retarget(this.dieselTrack(next),now)){
+            this.notchDue=now+.25;return;
+        }
+        this.notch=next;
+        // Do not truncate the 1.0s glide + handoff when the next 1.1s
+        // upward command arrives. Latest demand is re-evaluated after
+        // the audible transition; firmware delays remain minimums.
+        this.notchDue=Math.max(now+primeStepDelay(previous,next),
+            this.diesel.voice.when+primeStepDelay(previous,next),this.diesel.busyUntil);
     }
 
     resetSteam() {
