@@ -2471,3 +2471,184 @@ code {
 .faq-table-wrap code {
     white-space: nowrap;
 }
+
+/* PMT Audio Simulator: scoped to the sound library and preview dialog. */
+.sound-pack-actions {
+    display: flex;
+    flex: 0 0 auto;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.sound-pack-preview {
+    min-width: 90px;
+}
+.pmt-audio-preview {
+    width: min(720px, calc(100% - 24px));
+    max-height: calc(100% - 24px);
+    padding: 0;
+    color: var(--text);
+    background: var(--panel-solid);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow);
+    overflow: auto;
+}
+.pmt-audio-preview::backdrop {
+    background: rgba(30, 24, 20, .54);
+}
+.pmt-preview-shell {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: clamp(16px, 4vw, 28px);
+}
+.pmt-preview-header,
+.pmt-preview-footer,
+.pmt-preview-master,
+.pmt-preview-throttle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+}
+.pmt-preview-header h2 {
+    margin: 4px 0 0;
+    overflow-wrap: anywhere;
+    font-size: clamp(1.25rem, 4vw, 1.7rem);
+}
+.pmt-preview-kicker {
+    margin: 0;
+    font-size: .8rem;
+    color: var(--accent);
+    font-weight: 700;
+}
+.pmt-preview-body,
+.pmt-preview-controls {
+    display: grid;
+    gap: 12px;
+}
+.pmt-preview-status,
+.pmt-preview-note,
+.pmt-preview-footer small {
+    color: var(--muted);
+    font-size: .9rem;
+    line-height: 1.5;
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+.pmt-preview-panel {
+    border: 1px solid var(--line-strong);
+    background: var(--bg);
+    padding: 16px;
+    border-radius: 14px;
+}
+.pmt-preview-panel h3 {
+    margin: 0 0 14px;
+    font-size: 1.06rem;
+}
+.pmt-preview-panel summary {
+    font-weight: 650;
+    cursor: pointer;
+}
+.pmt-preview-panel[open] > summary {
+    margin-bottom: 12px;
+}
+.pmt-preview-field {
+    display: grid;
+    gap: 6px;
+    font-weight: 600;
+    min-width: 0;
+    flex: 1;
+}
+.pmt-preview-field input[type="range"] {
+    width: 100%;
+    margin: 8px 0;
+    accent-color: var(--accent);
+}
+.pmt-preview-field select {
+    min-width: 0;
+    width: 100%;
+    font: inherit;
+    font-size: .9rem;
+    color: var(--text);
+    background: var(--panel-solid);
+    border: 1px solid var(--line-strong);
+    border-radius: 8px;
+    padding: 9px;
+}
+.pmt-preview-throttle output {
+    color: var(--accent);
+    font-weight: 750;
+    font-size: 1.7rem;
+    min-width: 4ch;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+.pmt-preview-readout {
+    font-size: .95rem;
+    margin: 8px 0 14px;
+    color: var(--muted);
+}
+.pmt-preview-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+}
+.pmt-audio-preview button {
+    touch-action: manipulation;
+}
+.pmt-audio-preview button[aria-pressed="true"] {
+    background: var(--accent);
+    color: white;
+    border-color: var(--accent);
+}
+.pmt-audio-preview button:disabled,
+.sound-pack-preview:disabled {
+    opacity: .55;
+    cursor: wait;
+}
+.pmt-preview-assignment-list {
+    display: grid;
+    gap: 10px;
+    max-height: 300px;
+    overflow: auto;
+    margin-top: 10px;
+}
+.pmt-preview-footer {
+    border-top: 1px solid var(--line);
+    padding-top: 14px;
+}
+.pmt-preview-footer a {
+    flex-shrink: 0;
+}
+.pmt-audio-preview [hidden] {
+    display: none !important;
+}
+@media (max-width: 720px) {
+    .sound-pack-row {
+        flex-wrap: wrap;
+    }
+    .sound-pack-actions {
+        max-width: 100%;
+    }
+}
+@media (max-width: 520px) {
+    .sound-pack-actions {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+    }
+    .sound-pack-download,
+    .sound-pack-preview {
+        min-width: 0;
+        width: 100%;
+    }
+    .pmt-preview-master,
+    .pmt-preview-footer {
+        align-items: stretch;
+        flex-direction: column;
+    }
+    .pmt-preview-buttons > button {
+        flex: 1 1 130px;
+    }
+}

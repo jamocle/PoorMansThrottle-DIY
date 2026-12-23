@@ -1443,7 +1443,35 @@ function renderSoundPackCategory(category, collection, files) {
                 (collection === "individual" ? "individual sound" : "sound pack")
         );
 
-        row.append(name, download);
+        const preview = document.createElement("button");
+        preview.type = "button";
+        preview.className = "app-link sound-pack-preview";
+        preview.textContent = "Preview";
+        preview.setAttribute("aria-label", "Preview " + file.displayName);
+        preview.addEventListener("click", async () => {
+            preview.disabled = true;
+            try {
+                const { openSoundPreview } = await import("./audio/pmt-audio-simulator.js");
+                await openSoundPreview({
+                    url: download.href,
+                    category,
+                    collection,
+                    displayName: file.displayName,
+                    fileName: file.name,
+                    trigger: preview
+                });
+            } catch (error) {
+                console.error("Sound preview could not open", error);
+                window.alert("Sound preview could not open. The original download is still available.");
+            } finally {
+                preview.disabled = false;
+            }
+        });
+
+        const actions = document.createElement("div");
+        actions.className = "sound-pack-actions";
+        actions.append(preview, download);
+        row.append(name, actions);
         list.appendChild(row);
     }
 }
