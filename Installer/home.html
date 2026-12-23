@@ -5070,6 +5070,153 @@ CV45=1</code></pre>
           </div>
         </details>
 
+<details class="subsection" data-section-url="faq-smoke-chuff-puff">
+          <summary>
+            <span class="section-title">
+              <span>Can I add smoke puffs that sync with my locomotive chuffs?</span>
+            </span>
+          </summary>
+
+          <div class="subsection-content">
+            <p class="note">Yes! Poor Man’s Throttle supports a special Output Control pattern called <strong>Smoke Chuff Puff</strong>, which allows you to synchronize your locomotive’s smoke unit fan with the steam chuff sounds produced by PMT.</p>
+            <p class="note">Rather than simply producing a continuous stream of smoke, your locomotive can produce individual puffs of smoke that follow its chuff cadence.</p>
+            <p class="note"><strong>What do I need?</strong></p>
+            <p class="note"><strong>Wiring example:</strong> The following example demonstrates how to integrate the USA Trains 1406-X004R1 Smoke Unit with Poor Man's Throttle. Other smoke units may use different wiring arrangements, voltages and current requirements.</p>
+            <ul>
+              <li>An existing smoke unit with a separate fan and heating element.</li>
+              <li>A 2N2222A NPN transistor.</li>
+              <li>A 1 kΩ resistor.</li>
+              <li>A 1N4148 protection diode, suitable for the example’s small fan current.</li>
+              <li>An available ESP32 GPIO pin.</li>
+            </ul>
+            <p class="note"><strong>Component specifications</strong></p>
+            <div class="faq-table-container">
+              <div class="faq-table-scrollbar">
+                <input class="faq-table-scroll-range" type="range" min="0" step="1" value="0" aria-label="Scroll table horizontally" />
+              </div>
+              <div class="faq-table-wrap">
+                <table>
+                  <thead>
+                    <tr><th>Component</th><th>Specifications</th></tr>
+                  </thead>
+                  <tbody>
+                    <tr><td>2N2222A transistor</td><td>NPN bipolar junction transistor (BJT), through-hole TO-92 package for this example; 40 V collector-emitter rating and 600 mA collector current rating for the example part.</td></tr>
+                    <tr><td>1 kΩ resistor</td><td>1,000 ohms, ¼ watt, ±5% tolerance or better.</td></tr>
+                    <tr><td>1N4148 diode</td><td>Fast-switching silicon diode, 100 V repetitive peak reverse voltage; suitable for the small fan in this example, subject to its current rating.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            <p class="note">Verify the transistor and diode ratings against the manufacturer’s datasheet. Maximum component ratings are not necessarily safe continuous operating limits.</p>
+            <p class="note"><strong>Wiring diagram</strong></p>
+            <img
+              src="Info/faq-smoke-chuff-wiring.webp"
+              alt="USA Trains smoke unit regulator board, fan, 2N2222A transistor, protection diode and ESP32 wiring diagram"
+              class="faq-screenshot" style="width: 90%; height: auto;" />
+            <p class="note"><strong>Why do I need a transistor?</strong></p>
+            <p class="note">An ESP32 GPIO pin is designed to provide a low-current 3.3 V control signal. It is not designed to directly power a smoke unit fan.</p>
+            <p class="note">The 2N2222A transistor acts as an <strong>electronic switch</strong>. The ESP32 only needs to supply a small control current through the 1 kΩ resistor to turn the transistor on and off.</p>
+            <p class="note">The actual current required by the fan comes from the USA Trains regulator board, not from the ESP32 GPIO pin.</p>
+            <p class="note">This allows PMT to rapidly switch the fan on and off without placing the fan’s electrical load directly on the ESP32.</p>
+            <p class="note"><strong>How do I wire it?</strong></p>
+            <p class="note">Disconnect power before making any wiring changes.</p>
+            <div class="faq-table-container">
+              <div class="faq-table-scrollbar">
+                <input class="faq-table-scroll-range" type="range" min="0" step="1" value="0" aria-label="Scroll table horizontally" />
+              </div>
+              <div class="faq-table-wrap">
+                <table>
+                  <thead>
+                    <tr><th>Connection</th><th>Where it connects</th></tr>
+                  </thead>
+                  <tbody>
+                    <tr><td>Smoke heater</td><td>Leave the original RESISTOR connections unchanged</td></tr>
+                    <tr><td>Fan positive</td><td>Regulator board FAN+</td></tr>
+                    <tr><td>Fan negative</td><td>Transistor pin 3 (collector)</td></tr>
+                    <tr><td>Transistor pin 1 (emitter)</td><td>Regulator board FAN− and ESP32 GND</td></tr>
+                    <tr><td>Transistor pin 2 (base)</td><td>ESP32 GPIO through the 1 kΩ resistor</td></tr>
+                    <tr><td>Diode striped end</td><td>Fan positive</td></tr>
+                    <tr><td>Diode non-striped end</td><td>Fan negative</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            <p class="note">The original negative fan wire must be disconnected from the regulator board and routed through the transistor, as shown in the diagram.</p>
+            <p class="note">The ESP32 and regulator board must share a common ground for this circuit to work correctly. Verify that the regulator board’s FAN− is suitable for this connection.</p>
+            <p class="note">The diode protects the transistor against voltage spikes generated when the fan motor switches off.</p>
+            <p class="note"><strong>Important: Transistor pinout variations</strong></p>
+            <p class="note">Not all 2N2222A transistors have the same pin arrangement. Depending on the manufacturer and package, the Emitter (E) and Collector (C) may be reversed. With the flat face toward you and the pins pointing downward, two possible configurations are E-B-C and C-B-E.</p>
+            <div style="display: flex; flex-wrap: wrap; justify-content: center; gap: 1rem;">
+              <figure style="margin: 0; width: 180px; max-width: 100%; text-align: center;"><svg viewBox="0 0 160 150" width="100%" role="img" aria-label="Diagram configuration: pins 1, 2, 3 are E, B, C"><path d="M28 70 V45 Q80 -5 132 45 V70 Z" fill="#353535" stroke="#888"/><text x="80" y="46" fill="white" font-size="12" text-anchor="middle">2N2222A</text><path d="M43 70 V110" stroke="#999" stroke-width="5"/><text x="43" y="125" fill="currentColor" font-size="11" text-anchor="middle">1</text><text x="43" y="143" fill="currentColor" font-size="13" font-weight="bold" text-anchor="middle">E</text><path d="M80 70 V110" stroke="#999" stroke-width="5"/><text x="80" y="125" fill="currentColor" font-size="11" text-anchor="middle">2</text><text x="80" y="143" fill="currentColor" font-size="13" font-weight="bold" text-anchor="middle">B</text><path d="M117 70 V110" stroke="#999" stroke-width="5"/><text x="117" y="125" fill="currentColor" font-size="11" text-anchor="middle">3</text><text x="117" y="143" fill="currentColor" font-size="13" font-weight="bold" text-anchor="middle">C</text></svg><figcaption>Diagram configuration</figcaption></figure>
+              <figure style="margin: 0; width: 180px; max-width: 100%; text-align: center;"><svg viewBox="0 0 160 150" width="100%" role="img" aria-label="Alternative configuration: pins 1, 2, 3 are C, B, E"><path d="M28 70 V45 Q80 -5 132 45 V70 Z" fill="#353535" stroke="#888"/><text x="80" y="46" fill="white" font-size="12" text-anchor="middle">2N2222A</text><path d="M43 70 V110" stroke="#999" stroke-width="5"/><text x="43" y="125" fill="currentColor" font-size="11" text-anchor="middle">1</text><text x="43" y="143" fill="currentColor" font-size="13" font-weight="bold" text-anchor="middle">C</text><path d="M80 70 V110" stroke="#999" stroke-width="5"/><text x="80" y="125" fill="currentColor" font-size="11" text-anchor="middle">2</text><text x="80" y="143" fill="currentColor" font-size="13" font-weight="bold" text-anchor="middle">B</text><path d="M117 70 V110" stroke="#999" stroke-width="5"/><text x="117" y="125" fill="currentColor" font-size="11" text-anchor="middle">3</text><text x="117" y="143" fill="currentColor" font-size="13" font-weight="bold" text-anchor="middle">E</text></svg><figcaption>Alternative configuration</figcaption></figure>
+            </div>
+            <div class="faq-table-container">
+              <div class="faq-table-scrollbar">
+                <input class="faq-table-scroll-range" type="range" min="0" step="1" value="0" aria-label="Scroll table horizontally" />
+              </div>
+              <div class="faq-table-wrap">
+                <table>
+                  <thead>
+                    <tr><th>Connection</th><th>E-B-C (diagram)</th><th>C-B-E (alternative)</th></tr>
+                  </thead>
+                  <tbody>
+                    <tr><td>Emitter (E) — common ground</td><td>Pin 1</td><td>Pin 3</td></tr>
+                    <tr><td>Base (B) — GPIO through 1 kΩ resistor</td><td>Pin 2</td><td>Pin 2</td></tr>
+                    <tr><td>Collector (C) — fan negative</td><td>Pin 3</td><td>Pin 1</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            <p class="note">If your transistor has the alternative pin arrangement, reverse the connections to pins 1 and 3 in the supplied wiring diagram: connect the emitter to common ground and the collector to fan negative. Pin 2 remains connected to the GPIO through the 1 kΩ resistor for these two configurations.</p>
+            <p class="note">Always verify the emitter, base and collector positions against your particular transistor’s datasheet before wiring. Do not rely solely on pin numbers or the shape of the housing. Reversing the emitter and collector can cause poor operation, failure to operate or damage to the transistor. Verify that the transistor and diode are rated for the fan’s operating and startup current.</p>
+            <p class="note"><strong>How do I configure PMT?</strong></p>
+            <ol>
+              <li>Open the locomotive’s <strong>Configuration → Output Control</strong> screen.</li>
+              <li>Tap <strong>Add Output</strong>.</li>
+              <li>Give it a name, such as <strong>Smoke</strong>.</li>
+              <li>Select <strong>Smoke Chuff Puff</strong> as the Pattern.</li>
+              <li>Select the GPIO pin connected to the transistor through the resistor.</li>
+              <li>Set Direction to <strong>Both</strong>.</li>
+              <li>Save the configuration and turn on the Smoke Output Control from your Pro or Standard throttle screen.</li>
+            </ol>
+            <p class="note">PMT handles the smoke timing automatically. You do not need to configure individual pulse durations or create a script.</p>
+            <p class="note"><strong>How does the smoke behave?</strong></p>
+            <div class="faq-table-container">
+              <div class="faq-table-scrollbar">
+                <input class="faq-table-scroll-range" type="range" min="0" step="1" value="0" aria-label="Scroll table horizontally" />
+              </div>
+              <div class="faq-table-wrap">
+                <table>
+                  <thead>
+                    <tr><th>Locomotive condition</th><th>Smoke fan behavior</th></tr>
+                  </thead>
+                  <tbody>
+                    <tr><td>Steam locomotive begins chuffing</td><td>One-second continuous blast of smoke</td></tr>
+                    <tr><td>Steam locomotive moving</td><td>Individual puffs synchronized with chuff sounds</td></tr>
+                    <tr><td>Steam locomotive stopped with idle sounds playing</td><td>Four short pulses followed by a 10-second rest, repeating</td></tr>
+                    <tr><td>Steam locomotive with audio or prime mover turned off</td><td>Continuous smoke</td></tr>
+                    <tr><td>Diesel locomotive moving</td><td>Continuous smoke</td></tr>
+                    <tr><td>Diesel locomotive stopped</td><td>Fan OFF</td></tr>
+                    <tr><td>Smoke Output Control turned off</td><td>Fan OFF</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            <p class="note">PMT controls the fan rather than repeatedly switching the heating element on and off. The heating element retains its original regulator board connections.</p>
+            <p class="note"><strong>What if my smoke puffs do not match my wheel rotation?</strong></p>
+            <p class="note">Use <strong>Configuration → Steam Chuff Rate Curve</strong> to adjust the chuff cadence to match your locomotive’s wheel rotation.</p>
+            <p class="note">The smoke puffs automatically follow the adjusted chuff cadence.</p>
+            <p class="note note-strong">
+              More information:
+              <a class="doc-link prominent-link" href="https://jamocle.github.io/PoorMansThrottle-DIY/Installer/home.html?doc=Output-Control-Guide.md" target="_blank" rel="noopener noreferrer">Output Control User Guide</a>
+              ·
+              <a class="doc-link prominent-link" href="https://jamocle.github.io/PoorMansThrottle-DIY/Installer/home.html?doc=appendix_ESP32_GPIO_Pins.md" target="_blank" rel="noopener noreferrer">ESP32 GPIO Pin Reference</a>
+              ·
+              <a class="doc-link prominent-link" href="https://jamocle.github.io/PoorMansThrottle-DIY/Installer/home.html#faq-steam-chuff-sync" target="_blank" rel="noopener noreferrer">Steam Chuff Synchronization FAQ</a>
+            </p>
+          </div>
+        </details>
+
 <details class="subsection" data-section-url="faq-christmas-music">
           <summary>
             <span class="section-title">
