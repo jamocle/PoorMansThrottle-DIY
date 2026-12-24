@@ -180,3 +180,86 @@ original simulator or the previous horn patch. No other website file needs
 replacement. Hard-refresh the deployed page before testing so cached modules
 are not reused. This patch does not change firmware, raw samples, steam
 chuffs or standalone brake playback.
+
+## PMT Sound Workbench — private contribution preview
+
+This incremental patch builds on the PMT Audio Simulator, Horn Transition Fix,
+and Diesel/Grade Crossing Fix already installed in the website. It adds a local
+workbench to the Sound Packs crowdsourcing form, not to the firmware. Overlay
+the ZIP at the existing documentation/installer repository root, preserving the
+`installer/` path. No server/Worker, Turnstile configuration, sound library, or
+firmware replacement is included. The previous audio engine, horn, chuff, diesel
+transition, grade-crossing and locomotive scheduler code is unchanged.
+
+### Workflow
+
+1. Open Sound Packs and the Sound Workbench section. Pick one local ZIP,
+   multiple WAVs, or WAVs plus optional .set files. A drop zone accepts the same
+   inputs. Standard single-engine pack roots can be detected when the upload
+   type has not yet been selected.
+2. Choose Diesel or Steam and Full Sound Pack or Individual Sounds. Individual
+   sounds use a selectable sound type. The original simulator roles are used;
+   recognizable four-digit names fill track assignments automatically, and
+   other recordings can be assigned to a role or custom track 0001–9999.
+3. Preview locally. The simulator receives the same mapped WAVs and .set
+   settings that the ZIP will contain. Raw WAV audition also remains available.
+   Change assignments in the workbench, rather than in the local preview.
+4. Prepare & download ZIP locally. A pack uses `steam/NNNN.wav` or
+   `diesel/NNNN.wav`; individual numbered sounds use root `NNNN.wav`.
+   Existing safe non-audio entries are retained, recognized numbered .set
+   sidecars follow their recordings, and hidden system files are omitted on
+   rebuild. Unchanged safe archives can retain their original compressed
+   records. WAV payload bytes are never modified. Unnumbered custom WAVs may
+   be retained, with a warning to assign a PMT number before installing.
+   README.md uses the existing crowdsourcing metadata format (a locally
+   prepared timestamp is not evidence of a submission).
+5. If desired, enter a descriptive name and explicitly select Submit Sound
+   Upload. The existing secure endpoint, human verification, review process,
+   20 MB post-README limit and multipart field names remain unchanged. The
+   workbench remains usable with missing/unavailable submission configuration.
+   No sound bytes leave the browser through this feature before submission.
+   Original files are never changed; Clear files releases the local selection.
+
+### Validation and limits
+
+- ZIP32 stored and deflated entries are supported, with CRC checks, bounded
+  extraction, and rejection of unsafe/duplicate paths, encrypted files,
+  unsupported ZIP variants and non-file entries.
+- Inputs: 128 MiB archive, 48 MiB per recording/entry, 96 MiB total expanded
+  selection; up to 4096 entries. These are preview limits, not upload limits.
+- Export/submit require the documented PMT mono signed 16-bit PCM WAV format
+  at 22,050 or 44,100 Hz. 44,100 Hz requires the matching firmware sample-rate
+  setting. The preview may still audition browser-decodable incompatible WAVs.
+- Duplicate tracks and conflicting output paths must be resolved. Incomplete
+  supported sound sequences warn rather than forcing users to supply every
+  optional locomotive recording. Preview remains available for partial sets.
+- Compression uses native browser deflate-raw where supported, with ZIP stored
+  fallback. The final submission size is checked after README.md is added.
+  Local downloads exceeding 20 MB remain available, but cannot be submitted.
+
+### Verification
+
+Node 24, using the supplied unmodified `sounds(2).zip` unpacked to a directory
+containing `steam/` and `diesel/`:
+
+```sh
+PMT_SOUND_FIXTURES=/path/to/sounds node --test installer/audio/tests/sound-workbench*.test.mjs
+for rate in 22050 44100 48000; do
+  PMT_SOUND_FIXTURES=/path/to/sounds PMT_TEST_SAMPLE_RATE=$rate \
+    node --test installer/audio/tests/audio-preview.test.mjs
+done
+```
+
+- 8 new workbench tests (including real form/controller integration with a
+  mocked DOM, Turnstile and submission endpoint): all passed.
+- All 14 supplied archives, 121 WAVs: round-trip preview/export byte equality,
+  normalized paths, README metadata and source file integrity passed.
+- Existing 15 simulator tests at each of 22,050, 44,100 and 48,000 Hz:
+  45 passing regression test executions.
+- Network isolation: no submission requests during local preview/download;
+  one mocked POST after the explicit submit action, with the existing fields
+  and exact prepared WAV contents. Secure live service was not contacted.
+- The available Chromium launcher lacks its executable; actual interactive
+  browser/audio listening and visual review were not run. Perform a final
+  smoke test on the deployed website (select, preview, download, optional
+  submission with authorized recordings) before public announcement.

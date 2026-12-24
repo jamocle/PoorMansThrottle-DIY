@@ -9,7 +9,7 @@ const crcTable = Uint32Array.from({ length: 256 }, (_, n) => {
     for (let i = 0; i < 8; i++) n = (n >>> 1) ^ ((n & 1) ? 0xedb88320 : 0);
     return n >>> 0;
 });
-function crc32(bytes) {
+export function crc32(bytes) {
     let crc = 0xffffffff;
     for (const b of bytes) crc = (crc >>> 8) ^ crcTable[(crc ^ b) & 255];
     return (crc ^ 0xffffffff) >>> 0;
@@ -61,7 +61,7 @@ export function trackNumber(path) {
     return match ? Number(match[1]) : null;
 }
 
-export async function readSoundZip(bytes) {
+export async function readSoundZip(bytes, { allFiles = false } = {}) {
     if (!(bytes instanceof Uint8Array) || bytes.length < 22 || bytes.length > MAX_ARCHIVE)
         throw new Error("Invalid or oversized sound ZIP.");
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -76,21 +76,35 @@ export async function readSoundZip(bytes) {
     if (u16(end + 4) || u16(end + 6) || u16(end + 8) !== count ||
         count > MAX_ENTRIES || directory + directorySize > end)
         throw new Error("Multivolume, ZIP64 or invalid ZIP is not supported.");
-    let p = directory, total = 0;
+    let p = directory, total = 0, omittedSystemFiles = false;
     const records = [], names = new Set();
     for (let i = 0; i < count; i++) {
         if (p + 46 > directory + directorySize || u32(p) !== 0x02014b50) throw new Error("Invalid ZIP directory entry.");
+        const unixType = (u32(p + 38) >>> 16) & 0xf000;
         const flags = u16(p + 8), method = u16(p + 10), crc = u32(p + 16);
         const compressed = u32(p + 20), size = u32(p + 24);
         const nameLength = u16(p + 28), extra = u16(p + 30), comment = u16(p + 32), local = u32(p + 42);
         const next = p + 46 + nameLength + extra + comment;
         if (next > directory + directorySize) throw new Error("Truncated ZIP directory.");
-        const path = decoder.decode(bytes.subarray(p + 46, p + 46 + nameLength)).replace(/\\/g, "/");
+        const rawName = bytes.subarray(p + 46, p + 46 + nameLength);
+        const path = decoder.decode(rawName).replace(/\\/g, "/");
         p = next;
-        if (ignoredPath(path) || !/\.(wav|set)$/i.test(path)) continue;
-        if (path.startsWith("/") || path.includes("\0") || path.split("/").includes("..") || names.has(path))
+        if (allFiles && (path.startsWith("/") || /^[a-z]:/i.test(path) || path.includes("\0") ||
+            path.split("/").some((part, index, parts) => part === ".." || part === "." || (!part && index !== parts.length - 1))))
+            throw new Error("Unsafe ZIP file path: " + path);
+        if (allFiles) {
+            if (unixType && unixType !== (path.endsWith("/") ? 0x4000 : 0x8000))
+                throw new Error("Unsupported non-file ZIP entry: " + path);
+            if (local + 30 > directory || u32(local) !== 0x04034b50 ||
+                u16(local + 26) !== nameLength || local + 30 + nameLength > directory ||
+                rawName.some((byte,i) => byte !== bytes[local + 30 + i]))
+                throw new Error("ZIP local filename does not match its directory: " + path);
+            if (ignoredPath(path) && !path.endsWith("/")) omittedSystemFiles = true;
+        }
+        if (path.endsWith("/") || ignoredPath(path) || (!allFiles && !/\.(wav|set)$/i.test(path))) continue;
+        if (path.startsWith("/") || path.includes("\0") || path.split("/").includes("..") || names.has(allFiles ? path.toLowerCase() : path))
             throw new Error("Unsafe or duplicate sound file path.");
-        names.add(path);
+        names.add(allFiles ? path.toLowerCase() : path);
         if ((flags & 1) || ![0, 8].includes(method) || size > MAX_ENTRY || local + 30 > directory ||
             u32(local) !== 0x04034b50 || u16(local + 8) !== method || (u16(local + 6) & 1))
             throw new Error("Unsupported or damaged ZIP entry: " + path);
@@ -117,6 +131,7 @@ export async function readSoundZip(bytes) {
         files.push({ path, bytes: expanded, track: trackNumber(path) });
     }
     if (!files.some(file => /\.wav$/i.test(file.path))) throw new Error("No WAV files were found in this ZIP.");
+    if (allFiles) files.omittedSystemFiles = omittedSystemFiles;
     return files;
 }
 

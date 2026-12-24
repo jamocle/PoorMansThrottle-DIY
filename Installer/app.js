@@ -1,5 +1,5 @@
 import { marked } from "https://cdn.jsdelivr.net/npm/marked/lib/marked.esm.js";
-import { addOrReplaceRootReadme } from "./zip-readme.js";
+import { mountSoundWorkbench } from "./audio/pmt-sound-workbench.js";
 
 const SOUND_UPLOAD_TIME_ZONE = "America/New_York";
 
@@ -2163,6 +2163,7 @@ const SOUND_UPLOAD_MAX_BYTES = 20 * 1024 * 1024;
 let soundUploadTurnstileWidgetId = null;
 let soundUploadTurnstileToken = "";
 let soundUploadScriptPromise = null;
+let soundWorkbench = null;
 
 function getSoundUploadConfig() {
     const config = window.PMT_SOUND_UPLOAD_CONFIG || {};
@@ -2211,9 +2212,7 @@ function setSoundUploadFormDisabled(disabled) {
 
     form.classList.toggle("is-busy", disabled);
 
-    for (const control of form.querySelectorAll("input, select, button, textarea")) {
-        control.disabled = disabled;
-    }
+    soundWorkbench?.setBusy(disabled);
 }
 
 function loadTurnstileScript() {
@@ -2294,24 +2293,6 @@ async function initializeSoundUploadTurnstile(siteKey) {
     });
 }
 
-function isZipFile(file) {
-    return file && /\.zip$/i.test(file.name);
-}
-
-async function hasZipSignature(file) {
-    const signature = new Uint8Array(await file.slice(0, 4).arrayBuffer());
-
-    if (signature.length < 4 || signature[0] !== 0x50 || signature[1] !== 0x4B) {
-        return false;
-    }
-
-    return (
-        (signature[2] === 0x03 && signature[3] === 0x04) ||
-        (signature[2] === 0x05 && signature[3] === 0x06) ||
-        (signature[2] === 0x07 && signature[3] === 0x08)
-    );
-}
-
 function updateSoundUploadNamePrompt() {
     const category = document.getElementById("soundPackCategory");
     const uploadType = document.getElementById("soundUploadType");
@@ -2379,20 +2360,8 @@ async function submitSoundPack(event) {
         return;
     }
 
-    const file = fileInput.files && fileInput.files[0];
-
-    if (!file) {
-        setSoundUploadStatus("Choose a ZIP file before submitting.", "error");
-        return;
-    }
-
-    if (!isZipFile(file) || !(await hasZipSignature(file))) {
-        setSoundUploadStatus("Please choose a valid ZIP file.", "error");
-        return;
-    }
-
-    if (file.size <= 0 || file.size > SOUND_UPLOAD_MAX_BYTES) {
-        setSoundUploadStatus("The ZIP file must be 20 MB or smaller.", "error");
+    if (!soundWorkbench?.hasValidSubmission()) {
+        setSoundUploadStatus("Prepare and validate your local sound files before submitting.", "error");
         return;
     }
 
@@ -2409,11 +2378,10 @@ async function submitSoundPack(event) {
 
     try {
         const easternUploadTime = getEasternUploadTime(new Date());
-        const preparedFile = await addOrReplaceRootReadme(file, {
+        const preparedFile = await soundWorkbench.prepare({
             category: category.value,
             submissionType: uploadType.value,
             soundName,
-            originalFileName: file.name,
             uploadedAtEastern: easternUploadTime.timestamp,
             easternTimeZoneAbbreviation: easternUploadTime.abbreviation
         });
@@ -2431,6 +2399,8 @@ async function submitSoundPack(event) {
 
         setSoundUploadStatus("Uploading your sound submission…", "");
 
+        if (!soundUploadTurnstileToken) throw new Error("Human verification expired. Please try again.");
+        data.set("turnstileToken", soundUploadTurnstileToken);
         const response = await fetch(config.apiUrl + "/submit", {
             method: "POST",
             body: data,
@@ -2455,6 +2425,7 @@ async function submitSoundPack(event) {
         }
 
         form.reset();
+        soundWorkbench.reset();
         updateSoundUploadNamePrompt();
         resetSoundUploadTurnstile();
 
@@ -2493,12 +2464,19 @@ function initializeSoundPackCrowdsourcing() {
     category.addEventListener("change", updateSoundUploadNamePrompt);
     uploadType.addEventListener("change", updateSoundUploadNamePrompt);
 
+    soundWorkbench = mountSoundWorkbench(form, soundName => {
+        const time = getEasternUploadTime(new Date());
+        return {
+            category: category.value, submissionType: uploadType.value, soundName,
+            uploadedAtEastern: time.timestamp, easternTimeZoneAbbreviation: time.abbreviation
+        };
+    });
+    form.addEventListener("submit", submitSoundPack);
     const config = getSoundUploadConfig();
 
     if (!config.apiUrl || !config.turnstileSiteKey) {
-        setSoundUploadFormDisabled(true);
         setSoundUploadStatus(
-            "Crowdsourcing uploads are being configured. Sound downloads are still available.",
+            "Crowdsourcing submissions are being configured. Private preview and ZIP downloads are available.",
             ""
         );
         return;
@@ -2512,28 +2490,26 @@ function initializeSoundPackCrowdsourcing() {
         }
 
         turnstileInitialized = true;
-        submitButton.disabled = true;
+        soundWorkbench.setSubmissionAvailable(false);
         setSoundUploadStatus("Preparing secure upload…", "");
 
         try {
             await initializeSoundUploadTurnstile(config.turnstileSiteKey);
-            submitButton.disabled = false;
+            soundWorkbench.setSubmissionAvailable(true);
             setSoundUploadStatus(
-                "Choose Diesel or Steam, select Full Sound Pack or Individual Sounds, enter a name, " +
-                "choose a ZIP file, then click Submit Sound Upload.",
+                "When your sound files are ready, enter a name and click Submit Sound Upload to send them for review.",
                 ""
             );
         } catch (error) {
             console.error(error);
-            setSoundUploadFormDisabled(true);
+            soundWorkbench.setSubmissionAvailable(false);
             setSoundUploadStatus(
-                "The secure upload service could not be prepared. Please try again later.",
+                "The secure upload service could not be prepared. Private preview and ZIP downloads are still available.",
                 "error"
             );
         }
     };
 
-    form.addEventListener("submit", submitSoundPack);
     section.addEventListener("toggle", prepareWhenOpen);
     prepareWhenOpen();
 }

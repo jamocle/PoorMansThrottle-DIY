@@ -2652,3 +2652,39 @@ code {
         flex: 1 1 130px;
     }
 }
+
+/* Private PMT Sound Workbench */
+.workbench-drop {
+    border: 1px dashed var(--line-strong);
+    border-radius: 14px;
+    padding: 10px;
+    background: #fff;
+}
+.workbench-drop.is-dragging {
+    border-color: #7b4b1f;
+    background: #f7f2eb;
+}
+.workbench-assignments {
+    margin-top: 16px;
+    max-height: 420px;
+    overflow: auto;
+    padding: 10px;
+    border: 1px solid var(--line-strong);
+    border-radius: 12px;
+    background: #fff;
+}
+.workbench-assignments h4 { margin: 0 0 5px; }
+.workbench-track {
+    border-top: 1px solid var(--line-strong);
+    padding: 10px 0;
+}
+.workbench-track label { display: block; }
+.workbench-filename { display: block; overflow-wrap: anywhere; font-weight: 600; }
+.workbench-track small { display: block; }
+.workbench-track select, .workbench-track input { width: 100%; max-width: 100%; margin-top: 6px; }
+.workbench-status { margin-top: 12px; font-size: .9rem; overflow-wrap: anywhere; }
+.workbench-status p { margin: 5px 0; }
+.workbench-status ul { margin: 5px 0; padding-left: 21px; }
+.workbench-error { color: #a23228; }
+.workbench-actions { flex-wrap: wrap; }
+.workbench-divider { border: 0; border-top: 1px solid var(--line-strong); margin: 20px 0 0; }

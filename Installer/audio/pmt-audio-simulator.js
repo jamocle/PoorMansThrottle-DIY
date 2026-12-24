@@ -77,7 +77,7 @@ function momentary(text, invoke) {
     return node;
 }
 
-export async function openSoundPreview({ url, category, collection, displayName, fileName, trigger }) {
+export async function openSoundPreview({ url, category, collection, displayName, fileName, trigger, localFiles, soundType }) {
     if (activeDialog) activeDialog.close();
     const dialog = el("dialog", "pmt-audio-preview");
     dialog.setAttribute("aria-label", "PMT Audio Simulator");
@@ -93,9 +93,13 @@ export async function openSoundPreview({ url, category, collection, displayName,
     const body = el("div", "pmt-preview-body");
     const footer = el("footer", "pmt-preview-footer");
     const download = el("a", "app-link app-link-primary", "Download ZIP");
-    download.href = url;
-    download.download = fileName;
-    footer.append(el("small", "", "Browser audio preview — actual locomotive speakers and firmware DSP may sound different."), download);
+    footer.append(el("small", "", "Browser audio preview — actual locomotive speakers and firmware DSP may sound different."));
+    if (localFiles) footer.append(button("Return to workbench", () => dialog.close()));
+    else {
+        download.href = url;
+        download.download = fileName;
+        footer.append(download);
+    }
     shell.append(header, status, body, footer);
     dialog.append(shell);
     document.body.append(dialog);
@@ -129,10 +133,13 @@ export async function openSoundPreview({ url, category, collection, displayName,
     close.focus();
 
     try {
-        const bytes = await fetchSoundZip(url, abort.signal);
-        if (disposed) return;
-        status.textContent = "Reading WAV files…";
-        const files = await readSoundZip(bytes);
+        let files = localFiles;
+        if (!files) {
+            const bytes = await fetchSoundZip(url, abort.signal);
+            if (disposed) return;
+            status.textContent = "Reading WAV files…";
+            files = await readSoundZip(bytes);
+        }
         if (disposed) return;
         const catalog = buildCatalog(files, category, collection === "pack");
         status.textContent = catalog.wavs.length + " WAV file" + (catalog.wavs.length === 1 ? "" : "s") + " found.";
@@ -273,7 +280,8 @@ export async function openSoundPreview({ url, category, collection, displayName,
 
                 if (collection === "individual") {
                     const type = select(Object.entries(SOUND_TYPES).map(([key,info])=>[key,info.label]),"Choose sound type…");
-                    const typeField = labeled("What type of sound would you like to preview?",type);
+                    const typeField = labeled(localFiles ? "Sound type (change in workbench)" : "What type of sound would you like to preview?",type);
+                    type.disabled=!!localFiles;
                     body.append(typeField);
                     const assignments = el("details", "pmt-preview-panel pmt-preview-assignments");
                     body.append(assignments);
@@ -287,7 +295,8 @@ export async function openSoundPreview({ url, category, collection, displayName,
                         if (type.value && type.value!=="custom") {
                             const ids=SOUND_TYPES[type.value].tracks;
                             const usable=catalog.wavs.filter(file=>engine.buffers.has(file));
-                            for (const [id,file] of individualTracks(type.value,originalTracks,usable)) catalog.tracks.set(id,file);
+                            for (const [id,file] of individualTracks(type.value,originalTracks,localFiles ? [] : usable)) catalog.tracks.set(id,file);
+                            if (localFiles) { renderControls(); return; }
                             assignments.hidden=false;
                             assignments.append(el("summary","","Track assignments (optional)"));
                             assignments.append(el("p","pmt-preview-note","Numbered files are matched automatically. Select a WAV to change or fill an assignment; blank tracks remain unavailable."));
@@ -311,7 +320,7 @@ export async function openSoundPreview({ url, category, collection, displayName,
                     };
                     type.addEventListener("change",apply);
                     // Raw audition is available without choosing a structured mode.
-                    type.value="";
+                    type.value=soundType && SOUND_TYPES[soundType] ? soundType : "";
                     apply();
                 } else renderControls();
                 body.append(controls);
@@ -350,6 +359,6 @@ export async function openSoundPreview({ url, category, collection, displayName,
             ? "Enable audio, then choose how to audition this collection."
             : "Enable audio to try the available locomotive sounds together."),enable);
     } catch (error) {
-        if (!disposed) status.textContent = "Preview unavailable: " + (error.message || error) + " You can still download the original ZIP.";
+        if (!disposed) status.textContent = "Preview unavailable: " + (error.message || error) + (localFiles ? " Return to the workbench to check your files." : " You can still download the original ZIP.");
     }
 }

@@ -9470,17 +9470,17 @@ ACR7=0</code></pre>
         <section class="crowdsourcing-card" aria-labelledby="crowdsourcingHeading">
           <div class="crowdsourcing-copy">
             <div class="card-kicker">Crowdsourcing</div>
-            <h3 id="crowdsourcingHeading">Share sounds with the PMT community.</h3>
+            <h3 id="crowdsourcingHeading">Sound Workbench &amp; community submissions</h3>
 
             <p class="note">
-              Have a Diesel or Steam full sound pack or a group of related individual sound files that other
-              Poor Man's Throttle users may enjoy? You can submit the ZIP here for evaluation.
+              Try your own Diesel or Steam recordings in the PMT Audio Simulator before sharing them.
+              Prepare a sound pack or individual sounds, download a ZIP, or submit it for evaluation.
             </p>
 
             <div class="crowdsourcing-notice" role="note">
               <strong>Before you upload:</strong>
               <ul class="list crowdsourcing-list">
-                <li>Upload a ZIP file only.</li>
+                <li>Choose one ZIP or select WAV files (and optional .set files).</li>
                 <li>Choose whether the ZIP contains a Full Sound Pack or Individual Sounds.</li>
                 <li>Enter a descriptive name for what you are uploading.</li>
                 <li>Do not submit copyrighted material you do not have permission to share.</li>
@@ -9527,15 +9527,31 @@ ACR7=0</code></pre>
             </div>
 
             <div class="sound-upload-field">
-              <label for="soundPackFile">ZIP file</label>
-              <input id="soundPackFile" name="file" type="file" accept=".zip,application/zip" required />
-              <p class="field-help">Maximum upload size: 20 MB after README.md is added.</p>
+              <label for="soundPackFile">Local sound files</label>
+              <div id="soundWorkbenchDrop" class="workbench-drop">
+                <input id="soundPackFile" name="file" type="file" accept=".zip,.wav,.set,application/zip,audio/wav,audio/x-wav" multiple />
+                <p class="field-help">Choose or drag in one ZIP, one or more WAVs, and optional .set files with WAVs.</p>
+              </div>
+              <p class="field-help"><strong>Private preview:</strong> Your audio stays in this browser unless you explicitly submit it. Original files are not changed.</p>
             </div>
+            <div class="sound-upload-field" id="soundWorkbenchTypeField" hidden>
+              <label for="soundWorkbenchType">Individual sound type</label>
+              <select id="soundWorkbenchType"><option value="">Choose how PMT should play this sound</option></select>
+            </div>
+            <div id="soundWorkbenchAssignments" class="workbench-assignments" hidden></div>
+            <div id="soundWorkbenchStatus" class="workbench-status" role="status" aria-live="polite"></div>
+            <div class="action-buttons workbench-actions">
+              <button class="app-link app-link-primary" id="soundWorkbenchPreview" type="button" disabled>Preview sounds</button>
+              <button class="app-link" id="soundWorkbenchDownload" type="button" disabled>Prepare &amp; download ZIP</button>
+              <button class="app-link" id="soundWorkbenchClear" type="button" disabled>Clear files</button>
+            </div>
+            <p class="field-help">Downloads are local. Only the submission below sends your sound ZIP for review. Maximum submission size: 20 MB after README.md is added.</p>
+            <hr class="workbench-divider" />
 
             <div id="soundPackTurnstile" class="turnstile-shell" aria-label="Human verification"></div>
 
             <div class="action-buttons">
-              <button class="app-link app-link-primary" id="soundPackSubmitButton" type="submit">
+              <button class="app-link app-link-primary" id="soundPackSubmitButton" type="submit" disabled>
                 Submit Sound Upload
               </button>
             </div>
