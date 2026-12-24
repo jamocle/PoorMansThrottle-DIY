@@ -153,14 +153,14 @@ No live browser/audio-device audition was performed.
    all entries, with no catalog changes. Verify the original Download ZIP.
 2. Preview Starter Pack Steam. Enable audio; start engine; allow the idle
    background to play. Raise throttle slowly through 18% and 70% and then
-   100%; check chuff cadence and overlapping tails, bell, horn and grade
-   crossing. Hold the whistle through at least two sustain loops, then release;
-   check rapid re-press and the long-long-short-long crossing. Brake to zero.
+   100%; check chuff cadence and overlapping tails, bell and horn.
+   Hold the whistle through at least two sustain loops, then release;
+   check rapid re-press. Brake to zero.
    Close while sounds are playing; audio must stop.
 3. Preview Starter Pack Diesel. Wait for the full 0090 recording (about
    30 seconds in the supplied starter pack). Test 0→100→0 throttle; listen
    to each smooth notch ramp, then reverse demand mid-glide. Test neutral
-   revving, braking, shutdown and a simultaneous grade crossing. Test horn
+   revving, braking and shutdown. Test horn
    press/release and re-press.
 4. Preview a numbered three-part whistle, TimmySmallLoco, Timmy Bell, All Aboard
    and the descriptive train-station sounds. Choose sound type and confirm
@@ -263,3 +263,9 @@ done
   browser/audio listening and visual review were not run. Perform a final
   smoke test on the deployed website (select, preview, download, optional
   submission with authorized recordings) before public announcement.
+
+## Grade Crossing control removal
+
+The website simulator no longer offers the Grade Crossing button. Manual
+hold, short and long horn/whistle controls remain. The internal crossing
+implementation and firmware functionality are unchanged.

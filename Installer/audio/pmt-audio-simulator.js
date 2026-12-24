@@ -211,8 +211,7 @@ export async function openSoundPreview({ url, category, collection, displayName,
                     if (enabled("horn") && loco.hasHorn) {
                         buttons.append(momentary(category==="steam" ? "Hold whistle" : "Hold horn", value => loco.setHorn(value)),
                             button("Short horn", () => loco.pulseHorn(.3)),
-                            button("Long horn", () => loco.pulseHorn(2)),
-                            button("Grade crossing", () => loco.startGrade()));
+                            button("Long horn", () => loco.pulseHorn(2)));
                     }
                     if (enabled("bell") && loco.has(202)) {
                         bell = button("Bell", () => { loco.setBell(!loco.bellWanted); renderState(); });
