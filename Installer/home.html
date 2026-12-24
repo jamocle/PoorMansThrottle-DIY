@@ -9407,102 +9407,117 @@ ACR7=0</code></pre>
 
         <div class="sound-pack-groups" id="soundPackCategoryGroups"></div>
 
-        <section class="crowdsourcing-card" aria-labelledby="crowdsourcingHeading">
+        <section class="crowdsourcing-card workbench-launch-card" aria-labelledby="crowdsourcingHeading">
           <div class="crowdsourcing-copy">
-            <div class="card-kicker">Crowdsourcing</div>
             <h3 id="crowdsourcingHeading">Sound Workbench &amp; community submissions</h3>
-
-            <p class="note">
-              Try your own recordings in the PMT Audio Simulator before sharing them.
-              Prepare a sound pack or individual sounds, download a ZIP, or submit it for evaluation.
-            </p>
-
-            <div class="crowdsourcing-notice" role="note">
-              <strong>Before you upload:</strong>
-              <ul class="list crowdsourcing-list">
-                <li>Choose one ZIP or select WAV files (and optional .set files).</li>
-                <li>Choose whether the ZIP contains a Full Sound Pack or Individual Sounds.</li>
-                <li>Enter a descriptive name for what you are uploading.</li>
-                <li>Do not submit copyrighted material you do not have permission to share.</li>
-              </ul>
-            </div>
-
-            <div class="crowdsourcing-review-note" role="note">
-              <strong>Uploads do not become live immediately.</strong>
-              Every submitted ZIP goes through a series of evaluations before it is approved
-              and added to the public sounds library.
-            </div>
+            <p class="note">Listen to your own recordings, prepare a PMT sound ZIP, or share it with the community. No electronics required.</p>
           </div>
-
-          <form class="sound-upload-form" id="soundPackUploadForm" novalidate>
-            <div class="sound-upload-field">
-              <label for="soundPackCategory">Sound category</label>
-              <select id="soundPackCategory" name="category" required>
-                <option value="">Loading sound categories…</option>
-              </select>
-            </div>
-
-            <div class="sound-upload-field">
-              <label for="soundUploadType">Upload type</label>
-              <select id="soundUploadType" name="submissionType" required>
-                <option value="" selected>Select upload type</option>
-                <option value="pack">Full Sound Pack</option>
-                <option value="individual">Individual Sounds</option>
-              </select>
-            </div>
-
-            <div class="sound-upload-field">
-              <label id="soundUploadNameLabel" for="soundUploadName">What are you uploading?</label>
-              <input
-                id="soundUploadName"
-                name="soundName"
-                type="text"
-                placeholder="Enter a sound or sound pack name"
-                autocomplete="off"
-                required />
-              <p class="field-help" id="soundUploadNameHelp">
-                This name will be written to README.md inside the ZIP.
-              </p>
-            </div>
-
-            <div class="sound-upload-field">
-              <label for="soundPackFile">Local sound files</label>
-              <div id="soundWorkbenchDrop" class="workbench-drop">
-                <input id="soundPackFile" name="file" type="file" accept=".zip,.wav,.set,application/zip,audio/wav,audio/x-wav" multiple />
-                <p class="field-help">Choose or drag in one ZIP, one or more WAVs, and optional .set files with WAVs. Reopening an existing PMT ZIP restores its saved fields so you can correct and submit a new copy.</p>
-              </div>
-              <p class="field-help"><strong>Private preview:</strong> Your audio stays in this browser unless you explicitly submit it. Original files are not changed.</p>
-            </div>
-            <div class="sound-upload-field" id="soundWorkbenchTypeField" hidden>
-              <label for="soundWorkbenchType">Individual sound type</label>
-              <select id="soundWorkbenchType"><option value="">Choose how PMT should play this sound</option></select>
-            </div>
-            <div id="soundWorkbenchAssignments" class="workbench-assignments" hidden></div>
-            <div id="soundWorkbenchStatus" class="workbench-status" role="status" aria-live="polite"></div>
-            <div class="action-buttons workbench-actions">
-              <button class="app-link app-link-primary" id="soundWorkbenchPreview" type="button" disabled>Preview sounds</button>
-              <button class="app-link" id="soundWorkbenchDownload" type="button" disabled>Prepare &amp; download ZIP</button>
-              <button class="app-link" id="soundWorkbenchClear" type="button" disabled>Clear files</button>
-            </div>
-            <p class="field-help">Downloads are local. Submit sends a new sound ZIP for review; it does not update any existing submission. Maximum submission size: 20 MB after README.md is added.</p>
-            <hr class="workbench-divider" />
-
-            <div id="soundPackTurnstile" class="turnstile-shell" aria-label="Human verification"></div>
-
-            <div class="action-buttons">
-              <button class="app-link app-link-primary" id="soundPackSubmitButton" type="submit" disabled>
-                Submit Sound Upload
-              </button>
-            </div>
-
-            <div class="sound-upload-status" id="soundPackUploadStatus" role="status" aria-live="polite">
-              <p class="note">
-                The upload service will become available after the site owner completes the one-time
-                crowdsourcing setup.
-              </p>
-            </div>
-          </form>
+          <button class="app-link app-link-primary" id="soundWorkbenchOpen" type="button" aria-haspopup="dialog" aria-controls="soundWorkbenchDialog">Open Sound Workbench</button>
         </section>
+
+        <dialog class="sound-workbench-dialog" id="soundWorkbenchDialog" aria-labelledby="soundWorkbenchHeading">
+          <form class="sound-upload-form sound-workbench-form" id="soundPackUploadForm" data-step="1" novalidate>
+            <header class="workbench-dialog-header">
+              <div>
+                <h2 id="soundWorkbenchHeading">PMT Sound Workbench</h2>
+                <p class="field-help">Your recordings stay private until you choose to submit.</p>
+              </div>
+              <button class="app-link workbench-close" id="soundWorkbenchClose" type="button" aria-label="Close Sound Workbench">Close</button>
+            </header>
+
+            <ol class="workbench-stepper" aria-label="Workbench progress">
+              <li id="soundWorkbenchStep1Label" aria-current="step"><span class="workbench-step-number">1</span><span>Choose sounds</span></li>
+              <li id="soundWorkbenchStep2Label"><span class="workbench-step-number">2</span><span>Configure &amp; preview</span></li>
+              <li id="soundWorkbenchStep3Label"><span class="workbench-step-number">3</span><span>Download or share</span></li>
+            </ol>
+
+            <div class="workbench-dialog-body" id="soundWorkbenchBody">
+              <div class="sound-upload-status" id="soundPackUploadStatus" role="status" aria-live="polite">
+                <p class="note">Private preview and ZIP downloads are available. Sharing requires the secure upload service.</p>
+              </div>
+              <div id="soundWorkbenchStatus" class="workbench-status" role="status" aria-live="polite"></div>
+
+              <section id="soundWorkbenchStep1" class="workbench-step" aria-labelledby="soundWorkbenchStep1Heading">
+                <h3 id="soundWorkbenchStep1Heading" tabindex="-1">Choose your recordings</h3>
+                <p class="note">Start with an existing sound ZIP or recordings from your computer.</p>
+                <div class="sound-upload-field">
+                  <label for="soundPackFile">Sound files</label>
+                  <div id="soundWorkbenchDrop" class="workbench-drop">
+                    <strong>Choose or drag your files here</strong>
+                    <p class="field-help">One ZIP, or one or more WAV files with optional .set settings files.</p>
+                    <input id="soundPackFile" name="file" type="file" accept=".zip,.wav,.set,application/zip,audio/wav,audio/x-wav" multiple />
+                  </div>
+                </div>
+                <div class="workbench-explainer">
+                  <h4>Already have a PMT ZIP?</h4>
+                  <p class="note">Choose it here to restore its saved information and track assignments. You can review or correct them in the next step. Your original files are never changed.</p>
+                </div>
+              </section>
+
+              <section id="soundWorkbenchStep2" class="workbench-step" aria-labelledby="soundWorkbenchStep2Heading" hidden>
+                <h3 id="soundWorkbenchStep2Heading" tabindex="-1">Configure and preview</h3>
+                <p class="note">Tell PMT what you are putting together, then check how each recording should play.</p>
+                <div class="workbench-fields-grid">
+                  <div class="sound-upload-field">
+                    <label for="soundPackCategory">Sound category</label>
+                    <select id="soundPackCategory" name="category" required>
+                      <option value="">Loading sound categories…</option>
+                    </select>
+                    <p class="field-help">Select the type of locomotive or General for sounds that are not engine-specific.</p>
+                  </div>
+                  <div class="sound-upload-field">
+                    <label for="soundUploadType">What are you preparing?</label>
+                    <select id="soundUploadType" name="submissionType" required>
+                      <option value="" selected>Select upload type</option>
+                      <option value="pack">Full Sound Pack</option>
+                      <option value="individual">Individual Sounds</option>
+                    </select>
+                    <p class="field-help">A sound pack contains a combination of engine sounds. An individual sound might be a horn, bell, or announcement.</p>
+                  </div>
+                  <div class="sound-upload-field" id="soundWorkbenchTypeField" hidden>
+                    <label for="soundWorkbenchType">How should this sound play?</label>
+                    <select id="soundWorkbenchType"><option value="">Choose how PMT should play this sound</option></select>
+                    <p class="field-help">For example, choose Horn / whistle to use the starting, looping and ending recordings together.</p>
+                  </div>
+                  <div class="sound-upload-field">
+                    <label id="soundUploadNameLabel" for="soundUploadName">Name your sound or sound pack</label>
+                    <input id="soundUploadName" name="soundName" type="text" placeholder="Enter a sound or sound pack name" autocomplete="off" required />
+                    <p class="field-help" id="soundUploadNameHelp">Use a descriptive name. This is how other people will identify your sound if you share it.</p>
+                  </div>
+                </div>
+                <div id="soundWorkbenchAssignments" class="workbench-assignments" hidden></div>
+              </section>
+
+              <section id="soundWorkbenchStep3" class="workbench-step" aria-labelledby="soundWorkbenchStep3Heading" hidden>
+                <h3 id="soundWorkbenchStep3Heading" tabindex="-1">Download or share your sounds</h3>
+                <div class="workbench-review-summary" id="soundWorkbenchReview"></div>
+                <div class="workbench-finish-grid">
+                  <section class="workbench-finish-card">
+                    <h4>Keep a copy for yourself</h4>
+                    <p class="note">Download the prepared PMT ZIP to your computer. It is not uploaded or published.</p>
+                    <button class="app-link app-link-primary" id="soundWorkbenchDownload" type="button" disabled>Download prepared ZIP</button>
+                  </section>
+                  <section class="workbench-finish-card">
+                    <h4>Share with the PMT community</h4>
+                    <p class="note">Submit a new sound ZIP for review. Submissions do not go live immediately and do not update existing submissions.</p>
+                    <p class="field-help">Only share recordings you have permission to distribute. Maximum submission: 20 MB after README.md is added.</p>
+                    <div id="soundPackTurnstile" class="turnstile-shell" aria-label="Human verification"></div>
+                    <button class="app-link app-link-primary" id="soundPackSubmitButton" type="submit" disabled>Submit for review</button>
+                  </section>
+                </div>
+              </section>
+            </div>
+
+            <footer class="workbench-dialog-footer">
+              <button class="app-link" id="soundWorkbenchBack" type="button" hidden>Back</button>
+              <button class="app-link" id="soundWorkbenchClear" type="button" disabled>Clear files</button>
+              <div class="workbench-footer-actions">
+                <button class="app-link" id="soundWorkbenchPreview" type="button" hidden disabled>Preview sounds</button>
+                <button class="app-link app-link-primary" id="soundWorkbenchNext" type="button" disabled>Next: Configure &amp; preview</button>
+              </div>
+            </footer>
+          </form>
+        </dialog>
       </div>
     </details>
 

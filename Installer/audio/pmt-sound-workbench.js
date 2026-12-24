@@ -204,7 +204,11 @@ export function trackOptions(category, collection, soundType) {
     const profile = getSoundCategory(category)?.profile;
     const allowed = collection === "individual" ? [soundType] :
         ["horn", "bell", ...(profile === "steam" ? ["chuff","steam"] : profile === "diesel" ? ["diesel"] : []), "brake", "chatter"];
-    return allowed.flatMap(type => (SOUND_TYPES[type]?.tracks || []).map(id => ({ id, label: four(id) + " · " + roleName(id,type) })));
+    const plainRoles = {211:"Horn / whistle start (attack)",212:"Horn / whistle loop (sustain)",213:"Horn / whistle ending (release)",
+        80:"Brake start (intro)",81:"Brake loop (sustain)",82:"Brake ending (release)"};
+    return allowed.flatMap(type => (SOUND_TYPES[type]?.tracks || []).map(id => ({
+        id, label: (plainRoles[id] || roleName(id,type)) + " · " + four(id)
+    })));
 }
 
 export function suggestSoundType(rows, category) {
@@ -376,6 +380,12 @@ export function mountSoundWorkbench(form, getMetadata) {
     const list = find("soundWorkbenchAssignments"), summary = find("soundWorkbenchStatus");
     const preview = find("soundWorkbenchPreview"), download = find("soundWorkbenchDownload");
     const clear = find("soundWorkbenchClear"), submit = find("soundPackSubmitButton");
+    const back = find("soundWorkbenchBack"), next = find("soundWorkbenchNext"), close = find("soundWorkbenchClose");
+    const scrollBody = find("soundWorkbenchBody"), review = find("soundWorkbenchReview");
+    const steps = [1,2,3].map(n => ({
+        panel:find("soundWorkbenchStep"+n), heading:find("soundWorkbenchStep"+n+"Heading"), label:find("soundWorkbenchStep"+n+"Label")
+    }));
+    let step = 1;
     let workspace = null, revision = 0, busy = false, loading = false, available = false, message = "", messageError = false;
     const configureCategory = () => {
         const definition = getSoundCategory(category.value);
@@ -402,10 +412,32 @@ export function mountSoundWorkbench(form, getMetadata) {
         const configured = !!workspace?.rows.length && allowsCollection(category.value,collection.value) && (collection.value !== "individual" || !!type.value);
         typeField.hidden = collection.value !== "individual";
         type.disabled = busy || typeField.hidden;
-        preview.disabled = locked || !configured;
-        download.disabled = locked || !current || !!current.errors.length;
+        preview.hidden = step !== 2;
+        preview.disabled = locked || step !== 2 || !configured;
+        download.disabled = locked || step !== 3 || !current || !!current.errors.length;
         clear.disabled = busy || (!workspace && !loading && !fileInput.value);
-        submit.disabled = locked || !available || !current || !!current.errors.length || !name.value.trim();
+        submit.disabled = locked || step !== 3 || !available || !current || !!current.errors.length || !name.value.trim();
+        form.setAttribute("data-step",String(step));
+        for (let i=0;i<steps.length;i++) {
+            const active=i+1===step;
+            steps[i].panel.hidden=!active;
+            if (active) steps[i].label.setAttribute("aria-current","step");
+            else steps[i].label.removeAttribute("aria-current");
+            steps[i].label.classList.toggle("is-complete",i+1<step);
+        }
+        back.hidden=step===1; back.disabled=locked;
+        next.hidden=step===3;
+        next.disabled=locked || (step===1 ? !workspace?.rows.length : !current || !!current.errors.length);
+        next.textContent=step===1?"Next: Configure & preview":"Next: Download or share";
+        close.disabled=busy;
+        review.replaceChildren();
+        if (step===3 && workspace) {
+            const categoryLabel=getSoundCategory(category.value)?.label || category.value;
+            const typeLabel=collection.value==="pack"?"Full Sound Pack":SOUND_TYPES[type.value]?.label || "Individual Sounds";
+            review.append(node("strong",name.value.trim() || defaultName()));
+            review.append(node("p",categoryLabel+" · "+typeLabel+" · "+workspace.rows.length+" WAV recording"+(workspace.rows.length===1?"":"s")));
+            if (!name.value.trim()) review.append(node("p","To share with the community, go Back and enter a descriptive name.","field-help"));
+        }
         fileInput.disabled = busy;
         category.disabled = busy; collection.disabled = busy; name.disabled = busy;
         drop.classList.toggle("is-busy",busy);
@@ -421,6 +453,13 @@ export function mountSoundWorkbench(form, getMetadata) {
                 : "Existing ZIP loaded. Review the inferred fields before submitting a new copy."));
             for (const warning of workspace.imported.warnings) summary.append(node("p",warning,"field-help"));
         }
+        if (step===1) return;
+        if (step===2 && !configured) {
+            summary.append(node("p",workspace.rows.length ?
+                "Choose the sound category and what you are preparing. For individual sounds, choose how PMT should play them." :
+                "Add at least one WAV recording to continue.","field-help"));
+            return;
+        }
         if (current.errors.length || current.warnings.length) {
             const details = node("details");
             details.open = !!current.errors.length;
@@ -431,11 +470,19 @@ export function mountSoundWorkbench(form, getMetadata) {
             details.append(ul); summary.append(details);
             if (current.errors.length && configured) summary.append(node("p","You can still audition the recordings in the simulator."));
         } else summary.append(node("p","Track assignments and PMT WAV format validated."));
-        if (workspace.original && !current.unchanged)
-            summary.append(node("p","Preparing the ZIP will rebuild the current recordings and settings with fresh metadata; the original ZIP is untouched."));
+        if (step===3 && workspace.original && !current.unchanged)
+            summary.append(node("p","The new ZIP will contain your current recordings and updated information. The original ZIP is untouched."));
         if (workspace.original?.size > MAX_UPLOAD)
             summary.append(node("p","The original ZIP exceeds the 20 MB submission limit. Preview and local download remain available."));
     };
+    const setStep = (value, focus = true) => {
+        step=value; show();
+        scrollBody.scrollTop=0;
+        if (focus) steps[step-1].heading.focus({preventScroll:true});
+        form.dispatchEvent(new Event("pmt-workbench-step"));
+    };
+    back.addEventListener("click",()=>{if (!back.disabled && step>1) setStep(step-1);});
+    next.addEventListener("click",()=>{if (!next.disabled && step<3) setStep(step+1);});
     const runEdit = async (operation, success) => {
         if (busy || loading || !workspace) return;
         const target=workspace, version=++revision;
@@ -475,8 +522,8 @@ export function mountSoundWorkbench(form, getMetadata) {
         const custom = collection.value === "pack" || type.value === "custom";
         const choices = trackOptions(...selection());
         const choiceIds = new Set(choices.map(o => o.id));
-        const heading = node("h4","Assign PMT tracks");
-        list.append(heading,node("p","Select each recording's role. Numbered WAVs are recognized automatically. ZIP preparation uses the assigned track numbers.","field-help"));
+        const heading = node("h4","Review your recordings");
+        list.append(heading,node("p","Choose what each recording does when PMT plays it. Numbered WAVs are assigned automatically; you can correct their roles or replace files below.","field-help"));
         const addInput=editFileInput(".wav,.set,audio/wav,audio/x-wav",true,"Add recordings to current ZIP",files=>
             void runEdit(target=>addLocalRecordings(target,files),"Recordings added locally."));
         list.append(actionButton("Add recordings",()=>addInput.click()),addInput);
@@ -533,6 +580,8 @@ export function mountSoundWorkbench(form, getMetadata) {
     };
     const load = async files => {
         if (busy || !files.length) return;
+        form.dispatchEvent(new Event("pmt-workbench-loading"));
+        step=1;
         const version = ++revision;
         workspace = null; loading = true; message = "Reading local sound files…"; messageError = false; renderRows();
         try {
@@ -569,7 +618,10 @@ export function mountSoundWorkbench(form, getMetadata) {
     };
     const reset = () => {
         revision++; workspace = null; loading = false; message = ""; messageError = false;
+        step=1;
         fileInput.value = ""; type.value = ""; configureCategory(); renderRows();
+        scrollBody.scrollTop=0;
+        steps[0].heading.focus({preventScroll:true});
     };
     fileInput.addEventListener("change",() => { if (fileInput.files.length) void load(fileInput.files); });
     drop.addEventListener("dragover",event => {
@@ -620,6 +672,6 @@ export function mountSoundWorkbench(form, getMetadata) {
         prepare, reset,
         setBusy(value) { busy = value; show(); },
         setSubmissionAvailable(value) { available = value; show(); },
-        hasValidSubmission() { return !!workspace && !loading && !busy && !result().errors.length && !!name.value.trim(); }
+        hasValidSubmission() { return step===3 && !!workspace && !loading && !busy && !result().errors.length && !!name.value.trim(); }
     };
 }

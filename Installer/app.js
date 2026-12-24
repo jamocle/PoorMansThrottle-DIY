@@ -1553,11 +1553,11 @@ function renderSoundCategoryGroups() {
         const title = document.createElement("h3"); title.id = category.id+"SoundPackHeading";
         title.textContent = category.label+" sounds"; header.append(title);
         group.setAttribute("aria-labelledby",title.id);
-        if (category.profile !== "individual") {
-            const image = document.createElement("img"); image.src=category.profile+"-engine.png";
-            image.alt=category.profile+" locomotive illustration"; image.className="sound-pack-category-art";
-            image.width=160; image.height=72; header.append(image);
-        }
+        const image = document.createElement("img");
+        image.src=category.profile==="individual" ? "general-sounds.png" : category.profile+"-engine.png";
+        image.alt=category.profile==="individual" ? "" : category.profile+" locomotive illustration";
+        image.className="sound-pack-category-art";
+        image.width=160; image.height=72; header.append(image);
         group.append(header);
         for (const collection of [...(category.allowPacks ? ["pack"] : []),"individual"]) {
             const section=document.createElement("div");section.className="sound-library-subgroup";
@@ -2302,6 +2302,7 @@ async function initializeSoundUploadTurnstile(siteKey) {
     soundUploadTurnstileWidgetId = window.turnstile.render(target, {
         sitekey: siteKey,
         theme: "light",
+        size: target.clientWidth > 0 && target.clientWidth < 300 ? "compact" : "normal",
         appearance: "interaction-only",
         callback: (token) => {
             soundUploadTurnstileToken = token;
@@ -2472,24 +2473,28 @@ async function submitSoundPack(event) {
         );
     } finally {
         setSoundUploadFormDisabled(false);
+        const scrollBody = document.getElementById("soundWorkbenchBody");
+        if (scrollBody) scrollBody.scrollTop = 0;
     }
 }
 
 function initializeSoundPackCrowdsourcing() {
     const form = document.getElementById("soundPackUploadForm");
-    const section = document.getElementById("soundPacksSection");
+    const dialog = document.getElementById("soundWorkbenchDialog");
+    const openButton = document.getElementById("soundWorkbenchOpen");
+    const closeButton = document.getElementById("soundWorkbenchClose");
     const submitButton = document.getElementById("soundPackSubmitButton");
     const category = document.getElementById("soundPackCategory");
     const uploadType = document.getElementById("soundUploadType");
 
-    if (!form || !section || !submitButton || !category || !uploadType) {
+    if (!form || !dialog || !openButton || !closeButton || !submitButton || !category || !uploadType) {
         return;
     }
 
     const previousCategory = category.value;
     category.replaceChildren();
-    const initialCategory = getSoundCategory(previousCategory) ? previousCategory : getSoundCategories()[0]?.id || "";
-    const placeholder = document.createElement("option"); placeholder.value=""; placeholder.textContent="Select sound category";
+    const initialCategory = getSoundCategory(previousCategory) ? previousCategory : "";
+    const placeholder = document.createElement("option"); placeholder.value=""; placeholder.textContent="Select sound category"; placeholder.defaultSelected=initialCategory==="";
     category.append(placeholder);
     for (const definition of getSoundCategories()) {
         const option = document.createElement("option"); option.value=definition.id; option.textContent=definition.label;
@@ -2511,6 +2516,26 @@ function initializeSoundPackCrowdsourcing() {
     form.addEventListener("submit", submitSoundPack);
     updateSoundUploadNamePrompt();
     const config = getSoundUploadConfig();
+    let turnstileInitialized = false;
+    openButton.addEventListener("click", () => {
+        if (!dialog.open) dialog.showModal();
+        void prepareWhenOpen();
+    });
+    closeButton.addEventListener("click", () => {
+        if (!closeButton.disabled && dialog.open) dialog.close();
+    });
+    dialog.addEventListener("cancel", event => {
+        if (closeButton.disabled) event.preventDefault();
+    });
+    dialog.addEventListener("close", () => openButton.focus());
+    form.addEventListener("pmt-workbench-step", () => void prepareWhenOpen());
+    form.addEventListener("pmt-workbench-loading", () => {
+        const status = document.getElementById("soundPackUploadStatus");
+        if (status?.classList.contains("is-success"))
+            setSoundUploadStatus(config.apiUrl && config.turnstileSiteKey ?
+                "When your sounds are ready, submit them for review." :
+                "Private preview and ZIP downloads are available.", "");
+    });
 
     if (!config.apiUrl || !config.turnstileSiteKey) {
         setSoundUploadStatus(
@@ -2520,10 +2545,8 @@ function initializeSoundPackCrowdsourcing() {
         return;
     }
 
-    let turnstileInitialized = false;
-
-    const prepareWhenOpen = async () => {
-        if (!section.open || turnstileInitialized) {
+    async function prepareWhenOpen() {
+        if (!dialog.open || form.getAttribute("data-step") !== "3" || turnstileInitialized || !config.apiUrl || !config.turnstileSiteKey) {
             return;
         }
 
@@ -2535,7 +2558,7 @@ function initializeSoundPackCrowdsourcing() {
             await initializeSoundUploadTurnstile(config.turnstileSiteKey);
             soundWorkbench.setSubmissionAvailable(true);
             setSoundUploadStatus(
-                "When your sound files are ready, enter a name and click Submit Sound Upload to send them for review.",
+                "When your sounds are ready, choose Submit for review to share them.",
                 ""
             );
         } catch (error) {
@@ -2546,10 +2569,7 @@ function initializeSoundPackCrowdsourcing() {
                 "error"
             );
         }
-    };
-
-    section.addEventListener("toggle", prepareWhenOpen);
-    prepareWhenOpen();
+    }
 }
 
 function initializeWelcomeOverlay() {

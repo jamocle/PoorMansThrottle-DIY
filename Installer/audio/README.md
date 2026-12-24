@@ -358,3 +358,41 @@ changes its category and name, edits WAVs, previews and downloads without
 uploading, then exercises two explicit new submissions with the existing
 request contract and no prior submission ID. Network, DOM and verification
 are mocked; no live service or interactive browser audio was exercised.
+
+## Guided near-full-screen Sound Workbench
+
+Open **Sound Workbench & community submissions → Open Sound Workbench**.
+The dialog occupies 95% of the browser viewport in width and height, with a
+scrollable content area and persistent navigation. The workflow is:
+1. Choose a ZIP or WAV files. Existing PMT ZIP information is restored.
+2. Configure category, pack/individual type, playback behavior and name;
+   review or edit recording roles and preview in the simulator. The role
+   labels show plain-language start/loop/end wording and PMT track numbers.
+   Back and Next preserve the local recordings and assignments.
+3. Download a local ZIP or explicitly submit a new ZIP for community review.
+   Completing human verification is needed only for submission; its widget
+   initializes when this step is visible. Narrow verification areas use a
+   compact widget. A descriptive name remains required for submission.
+   The existing ZIP validation and upload contract are unchanged.
+
+Close and reopen the dialog during the same page session to continue the
+current step. Close and navigation are locked while a ZIP is being prepared
+or submitted. Closing the separate simulator returns focus to Preview sounds
+in the workbench. Clear files returns to step 1. A successful submission
+also returns to step 1 and shows the success confirmation. Refreshing or
+leaving the page does not preserve local work.
+
+The category gallery now includes the matching transparent
+`installer/general-sounds.png` illustration for individual-profile
+categories (General and future categories using that profile).
+Category registry content, sound files, playback engine, Cloudflare
+Worker and Windows submission processor are unchanged.
+
+The controller tests cover opening/closing/reopening the workbench, Back
+and Next, validation gating, preview focus return, deferred verification,
+compact verification layout, downloads and explicit new submissions, plus
+the prior ZIP restoration/editing and confirmation workflows. All existing
+fixture and playback tests remain included. The controller tests mock
+DOM and upload endpoints; the local Chromium/Playwright browser
+executables are unavailable, so actual interactive browser layout and the
+live secure-upload service still require a final smoke test.
