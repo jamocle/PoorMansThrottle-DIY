@@ -1639,6 +1639,8 @@ The current PoorMansThrottle classifier accepts:
 
 ```text
 S
+FL0
+FL1
 B
 B0..100
 F0..100
@@ -1670,6 +1672,10 @@ RT
 The optional `AC...=1;<offset>` form is recordable and Non-Throttle; it requires independent per-request gain support in PMTPlayer. See [One-shot custom audio](#one-shot-custom-audio). Throttle and Controller mode share this syntax.
 
 `RY=` is a shared recordable relay control. From rev362, the complete original externally submitted relay line is stored once if the send queue accepts it while recording; immediate rejection is not recorded, and queue acceptance does not guarantee remote delivery. On playback, the saved `RY=` line is re-entered through the normal command path and performs the ESP-NOW relay again.
+
+Firmware 5.0.3 adds `FL0` and `FL1` as recordable, Non-Throttle controls on the Throttle firmware in Throttle mode. They are unavailable in Controller mode; execution still uses the normal Force Lights safety rules.
+
+When saving a script through PX/1, firmware 5.0.3 returns a specific validation reason and a 1-based line number where available (for example, `SCRIPT:2:COMMAND`). The app can identify the rejected line without changing unsaved edits; plain `SCRIPT` from older firmware does not include that detail.
 
 `N` is recordable as a throttle control command. During playback, Neutral uses the same latched semantics as a live command: the first `N` enters Neutral, subsequent F/R/FQ/RQ commands can update the deferred propulsion request while traction remains disconnected, and the next `N` releases Neutral.
 
@@ -2058,7 +2064,7 @@ Notes:
 * Force Lights does not make the logical throttle appear to be moving. `??` remains STOP/0, and normal asynchronous `A:` state notifications deliberately report `A:HW-STOPPED M0 HW0`.
 * The `?` hardware query is intentionally different: while Force Lights is active at stop it reports the actual stopped PWM, for example `HW-STOPPED M0 HW22`.
 * INA219 battery-disconnect and shutdown protection override Force Lights and can force a true zero-output stop.
-* `FL1` and `FL0` are not recordable firmware `.pmt` control commands.
+* Starting with firmware 5.0.3, `FL1` and `FL0` are recordable firmware `.pmt` control commands in Throttle mode and are classified as Non-Throttle on S3. All Force Lights runtime safety checks still apply; Controller mode continues to reject these commands.
 
 ---
 

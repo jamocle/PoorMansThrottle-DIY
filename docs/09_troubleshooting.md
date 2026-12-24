@@ -233,13 +233,19 @@ The older direct form is still valid: sending `SR=yard` while recording stops an
 
 Closing the floater does not resolve `SAVE`; reopening it queries firmware state and shows the pending-save prompt again.
 
+### Unable to Save an Edited Script
+
+With firmware and app 5.0.3, the script editor reports the rejected line and validation reason when the firmware supplies them. Correct the highlighted line and save again; the editor retains your changes. Blank lines count toward the reported line number. If the firmware is older, it may return only a general script-content error.
+
+Force Lights (`FL0` and `FL1`) are supported in firmware scripts starting with 5.0.3, in Throttle mode only. Their normal runtime safety checks still apply.
+
 ### A Command Does Not Appear in the Saved Script
 
 Only commands classified as recordable physical/device controls are captured. Configuration commands, script-management commands, and internally scheduled commands are not recorded.
 
 Current recordable controls include:
 
-* **Throttle:** `S`, `B`, `B0..100`, `F0..100`, `R0..100`, `FQ0..100`, `RQ0..100`, `FX1..12=0/1`, and shared `RY=<10-character-mac><command>`
+* **Throttle:** `S`, `B`, `B0..100`, `F0..100`, `R0..100`, `FQ0..100`, `RQ0..100`, `FX1..12=0/1`, and shared `RY=<10-character-mac><command>`; firmware 5.0.3 also supports `FL0` and `FL1` in Throttle mode.
 * **Turbine:** `F0..100`, `F0..100*`, `FQ100`, and shared `RY=<10-character-mac><command>`
 * **Generic Module:** no module-specific physical controls are currently defined, but shared `RY=<10-character-mac><command>` is recordable
 
