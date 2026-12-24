@@ -155,3 +155,103 @@ test("real form controller: local preview and download with no upload config; ex
         URL.createObjectURL=originalURL;URL.revokeObjectURL=originalRevoke;globalThis.setTimeout=originalTimer;
     }
 });
+
+test("Choose Files re-imports a downloaded ZIP, enables local edits and submits a new copy explicitly",{skip:!root},async()=>{
+    const originalFetch=globalThis.fetch, originalDocument=globalThis.document, originalWindow=globalThis.window;
+    const originalURL=URL.createObjectURL, originalRevoke=URL.revokeObjectURL, originalTimer=globalThis.setTimeout;
+    const requests=[], downloads=[];
+    globalThis.fetch=async (url,options)=>{
+        requests.push({url,options});
+        assert.equal(url,"https://test.invalid/submit");
+        assert.equal(options.method,"POST");
+        return {ok:true,json:async()=>({success:true})};
+    };
+    URL.createObjectURL=file=>{downloads.push(file);return "blob:local";}; URL.revokeObjectURL=()=>{};
+    globalThis.setTimeout=(fn,ms,...args)=>{const t=originalTimer(fn,ms,...args);if(ms===30000)t.unref();return t;};
+    try {
+        const originalPath=path.join(root,"steam","individual","PMT_train_station_sounds_loop.zip");
+        const originalBytes=await fs.readFile(originalPath);
+        const source=new File([originalBytes],"PMT_train_station_sounds_loop.zip");
+        const entries=await readSoundZip(new Uint8Array(await source.arrayBuffer()),{allFiles:true});
+        const oldTrack=entries.find(f=>f.path.endsWith(".wav"));
+        const ui=setup(true), app=await importApp(4);
+        app.initializeSoundPackCrowdsourcing();
+        ui.soundUploadName.value="Stale name";
+        ui.soundUploadType.value="pack";
+        ui.soundPackFile.files=[source]; ui.soundPackFile.dispatchEvent(new Event("change"));
+        await until(()=>!ui.soundWorkbenchDownload.disabled);
+        assert.equal(ui.soundPackCategory.value,"steam");
+        assert.equal(ui.soundUploadType.value,"individual");
+        assert.equal(ui.soundWorkbenchType.value,"custom");
+        assert.equal(ui.soundUploadName.value,"Train station background sounds. Can be used for Steam and Diesel");
+        assert.match(allText(ui.soundWorkbenchStatus),/Existing PMT metadata loaded/);
+        assert.equal(ui.soundWorkbenchAssignments.querySelectorAll("select")[0].value,"");
+
+        // Correct classification and name; exercise all recording edit controls.
+        ui.soundPackCategory.value="general";ui.soundPackCategory.dispatchEvent(new Event("change"));
+        ui.soundUploadName.value="Corrected station ambience";ui.soundUploadName.dispatchEvent(new Event("input"));
+        const packBytes=await fs.readFile(path.join(root,"steam","Starter_Pack_Steam.zip"));
+        const pack=await readSoundZip(new Uint8Array(packBytes));
+        const otherClip=pack.find(f=>f.path==="steam/0211.wav");
+        const replacement=ui.body.find(n=>n.attributes["aria-label"]==="Replacement WAV for "+oldTrack.path);
+        assert.ok(replacement);
+        replacement.files=[new File([otherClip.bytes],"replacement.wav")];replacement.dispatchEvent(new Event("change"));
+        await until(()=>allText(ui.soundWorkbenchStatus).includes("WAV replaced locally"));
+        const add=ui.body.find(n=>n.attributes["aria-label"]==="Add recordings to current ZIP");
+        add.files=[new File([oldTrack.bytes],"ambience-extra.wav")];add.dispatchEvent(new Event("change"));
+        await until(()=>ui.soundWorkbenchAssignments.querySelectorAll("select").length===2&&!ui.soundWorkbenchDownload.disabled);
+        const remove=ui.body.find(n=>n.attributes["aria-label"]==="Remove WAV ambience-extra.wav");
+        remove.click();
+        await until(()=>ui.soundWorkbenchAssignments.querySelectorAll("select").length===1&&!ui.soundWorkbenchDownload.disabled);
+        assert.equal(requests.length,0);
+
+        ui.soundWorkbenchPreview.click();
+        await until(()=>ui.body.find(n=>n.className==="pmt-preview-status")?.textContent==="1 WAV file found." ||
+            ui.body.find(n=>n.className==="pmt-preview-status")?.textContent==="1 WAV files found.");
+        ui.body.find(n=>n.tagName==="DIALOG").close();
+        ui.soundWorkbenchDownload.click();
+        await until(()=>downloads.length===1&&!ui.soundWorkbenchDownload.disabled);
+        assert.equal(requests.length,0);
+        const downloaded=downloads[0];
+        assert.equal(downloaded.name,"Corrected station ambience.zip");
+        const prepared=await readSoundZip(new Uint8Array(await downloaded.arrayBuffer()),{allFiles:true});
+        assert.deepEqual(prepared.find(f=>f.path==="stationsounds.wav").bytes,otherClip.bytes);
+        assert.match(new TextDecoder().decode(prepared.find(f=>f.path==="README.md").bytes),/category = general\nsubmissionType = individual\nsoundName = Corrected station ambience\nsoundType = custom/);
+        await until(()=>!ui.soundPackSubmitButton.disabled);
+        await app.submitSoundPack(new Event("submit",{cancelable:true}));
+        assert.equal(requests.length,1);
+        const first=requests[0].options.body;
+        assert.deepEqual([...first.keys()].sort(),["category","file","soundName","submissionType","turnstileToken"].sort());
+        assert.equal(first.get("category"),"general");assert.equal(first.get("soundName"),"Corrected station ambience");
+        const uploaded=first.get("file");
+        assert.equal(uploaded.name,"Corrected station ambience.zip");
+
+        // Start a fresh form session using the submitted archive, then explicitly
+        // send a new copy, not an edit/update to the first request.
+        const ui2=setup(true),app2=await importApp(5);
+        app2.initializeSoundPackCrowdsourcing();
+        ui2.soundPackFile.files=[uploaded];ui2.soundPackFile.dispatchEvent(new Event("change"));
+        await until(()=>!ui2.soundWorkbenchDownload.disabled);
+        assert.equal(ui2.soundPackCategory.value,"general");
+        assert.equal(ui2.soundUploadType.value,"individual");
+        assert.equal(ui2.soundWorkbenchType.value,"custom");
+        assert.equal(ui2.soundUploadName.value,"Corrected station ambience");
+        ui2.soundUploadName.value="Station ambience revised again";ui2.soundUploadName.dispatchEvent(new Event("input"));
+        assert.equal(requests.length,1);
+        await until(()=>!ui2.soundPackSubmitButton.disabled);
+        await app2.submitSoundPack(new Event("submit",{cancelable:true}));
+        assert.equal(requests.length,2);
+        const second=requests[1].options.body;
+        assert.deepEqual([...second.keys()].sort(),[...first.keys()].sort());
+        assert.equal(second.get("soundName"),"Station ambience revised again");
+        assert.equal(second.get("file").name,"Station ambience revised again.zip");
+        const secondZip=await readSoundZip(new Uint8Array(await second.get("file").arrayBuffer()),{allFiles:true});
+        assert.deepEqual(secondZip.find(f=>f.path==="stationsounds.wav").bytes,otherClip.bytes);
+        assert.equal(secondZip.filter(f=>f.path==="README.md").length,1);
+        assert.match(new TextDecoder().decode(secondZip.find(f=>f.path==="README.md").bytes),/soundName = Station ambience revised again/);
+        assert.deepEqual(Buffer.from(await source.arrayBuffer()),originalBytes);
+    } finally {
+        globalThis.fetch=originalFetch;globalThis.document=originalDocument;globalThis.window=originalWindow;
+        URL.createObjectURL=originalURL;URL.revokeObjectURL=originalRevoke;globalThis.setTimeout=originalTimer;
+    }
+});

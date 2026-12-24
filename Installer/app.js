@@ -2488,11 +2488,15 @@ function initializeSoundPackCrowdsourcing() {
 
     const previousCategory = category.value;
     category.replaceChildren();
+    const initialCategory = getSoundCategory(previousCategory) ? previousCategory : getSoundCategories()[0]?.id || "";
+    const placeholder = document.createElement("option"); placeholder.value=""; placeholder.textContent="Select sound category";
+    category.append(placeholder);
     for (const definition of getSoundCategories()) {
         const option = document.createElement("option"); option.value=definition.id; option.textContent=definition.label;
+        option.defaultSelected=definition.id===initialCategory;
         category.append(option);
     }
-    category.value = getSoundCategory(previousCategory) ? previousCategory : getSoundCategories()[0]?.id || "";
+    category.value = initialCategory;
     updateSoundUploadNamePrompt();
 
     soundWorkbench = mountSoundWorkbench(form, soundName => {

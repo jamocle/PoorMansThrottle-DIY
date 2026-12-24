@@ -11,6 +11,7 @@ const MAX_TOTAL = 96 * MiB;
 const MAX_ARCHIVE = 128 * MiB;
 const MAX_UPLOAD = 20 * MiB;
 const MAX_ENTRIES = 4096;
+const MAX_README = 64 * 1024;
 const text = new TextEncoder();
 const base = path => path.split("/").pop();
 const parent = path => path.slice(0, path.lastIndexOf("/") + 1);
@@ -50,6 +51,74 @@ export function inspectWav(bytes) {
     return { description, warning: rate === 44100 ? "44,100 Hz requires PMT's matching sample-rate setting." : "" };
 }
 
+// Read only the editable PMT metadata fields, not historical submission
+// identifiers or timestamps. README contents are data, never executable HTML.
+function parseImportReadme(file) {
+    const fields = {}, seen = new Set(), warnings = [];
+    if (file.bytes.length > MAX_README) return {fields,warnings:["README is too large to import; review the fields manually."],recognized:false};
+    let content;
+    try { content = new TextDecoder("utf-8",{fatal:true}).decode(file.bytes); }
+    catch { return {fields,warnings:["README is not valid UTF-8; review the fields manually."],recognized:false}; }
+    for (const line of content.split(/\r?\n/)) {
+        const match = /^\s*(category|submissionType|soundName|soundType|individualSoundType)\s*=\s*(.*?)\s*$/i.exec(line);
+        if (!match) continue;
+        const key = match[1].toLowerCase().replace("individualsoundtype","soundtype");
+        if (seen.has(key)) {
+            delete fields[key];
+            if (!warnings.includes("Duplicate "+key+" metadata; review the field manually."))
+                warnings.push("Duplicate "+key+" metadata; review the field manually.");
+        } else {
+            fields[key] = match[2].trim();
+            seen.add(key);
+        }
+    }
+    return {fields,warnings,recognized:seen.size > 0};
+}
+
+const isSoundTypeAllowed = (category, type) =>
+    Object.hasOwn(SOUND_TYPES,type) &&
+    !(getSoundCategory(category)?.profile === "individual" && ["chuff","diesel","steam"].includes(type));
+
+// A root PMT README is authoritative. A single nested PMT README is
+// accepted for older archives; unrelated contributor notes stay intact.
+export function importedFields(workspace) {
+    if (!workspace.original) return null;
+    const readmes = workspace.files.filter(f => /^readme\.md$/i.test(base(f.path))).map(file=>({file,...parseImportReadme(file)}));
+    const root = readmes.find(r=>isReadme(r.file.path));
+    const nested = readmes.filter(r=>!isReadme(r.file.path) && r.recognized);
+    const selected = root?.recognized ? root : nested.length === 1 ? nested[0] : null;
+    const warnings = [...(selected?.warnings || root?.warnings || [])];
+    if (!selected && nested.length > 1) warnings.push("Multiple nested PMT READMEs were found; review the fields manually.");
+    const fields = selected?.fields || {};
+    const stored = /^(\d{8}T\d{6}Z-[a-f0-9]{10})__([a-z][a-z0-9-]{0,39})__(.+)\.zip$/i.exec(workspace.original.name);
+    const suppliedCategory = (fields.category || "").toLowerCase();
+    const category = getSoundCategory(suppliedCategory) ? suppliedCategory :
+        workspace.suggestedCategory || (getSoundCategory(stored?.[2]?.toLowerCase()) ? stored[2].toLowerCase() : "");
+    if (fields.category && !getSoundCategory(suppliedCategory)) warnings.push("The recorded category is not configured; review the category.");
+    if (!category) warnings.push("No sound category could be determined. Choose the appropriate category.");
+    const suppliedCollection = (fields.submissiontype || "").toLowerCase();
+    const supported = suppliedCollection === "pack" || suppliedCollection === "individual";
+    let collection = supported ? suppliedCollection :
+        getSoundCategory(workspace.suggestedCategory)?.allowPacks ? "pack" : "individual";
+    if (category && !allowsCollection(category,collection)) {
+        warnings.push("The recorded upload type is not supported by this category; individual sounds selected.");
+        collection = "individual";
+    } else if (!supported) warnings.push("Upload type inferred from the archive; review before submitting.");
+    const safeName = (fields.soundname || "").replace(/[\x00-\x1f\x7f]/g," ").trim();
+    const soundName = safeName || (stored?.[3] || workspace.original.name.replace(/\.zip$/i,"")).replace(/[\x00-\x1f\x7f]/g," ").trim();
+    const recordedType = (fields.soundtype || "").toLowerCase();
+    let soundType = "";
+    if (collection === "individual") {
+        if (isSoundTypeAllowed(category,recordedType)) soundType=recordedType;
+        else {
+            soundType=suggestSoundType(workspace.rows,category) || "custom";
+            if (recordedType) warnings.push("The recorded individual sound type is unsupported; review the inferred type.");
+            else if (soundType === "custom") warnings.push("No specific playback type could be determined; custom WAV playback selected.");
+        }
+    }
+    return {category,collection,soundName,soundType,warnings,metadataPath:selected?.file.path || null};
+}
+
 export async function loadLocalSounds(selection) {
     const chosen = [...selection];
     if (!chosen.length) throw new Error("Choose a ZIP or one or more WAV files.");
@@ -73,9 +142,62 @@ export async function loadLocalSounds(selection) {
         file, track: validTrack(file.track) ? file.track : null, info: inspectWav(file.bytes)
     }));
     if (!rows.length) throw new Error("No WAV files were found.");
-    const roots = new Set(rows.map(({file}) => file.path.split("/").slice(0,-1).find(p => getSoundCategory(p.toLowerCase())?.allowPacks)?.toLowerCase()));
+    const roots = new Set(rows.map(({file}) => file.path.split("/").slice(0,-1).find(p => getSoundCategory(p.toLowerCase()))?.toLowerCase()));
     const suggestedCategory = roots.size === 1 ? [...roots][0] : undefined;
-    return { original, files, rows, suggestedCategory };
+    const workspace = { original, files, rows, suggestedCategory, edited:false };
+    workspace.imported = importedFields(workspace);
+    return workspace;
+}
+
+function validateEditedFiles(files) {
+    if (files.length > MAX_ENTRIES || files.some(f=>!safePath(f.path) || f.bytes.length > MAX_FILE) ||
+        files.reduce((sum,f)=>sum+f.bytes.length,0) > MAX_TOTAL)
+        throw new Error("The edited selection exceeds the local file or ZIP size limits.");
+    if (new Set(files.map(f=>f.path.toLowerCase())).size !== files.length)
+        throw new Error("A file with that name already exists. Use Replace WAV to change an existing recording.");
+}
+
+export async function addLocalRecordings(workspace, selection) {
+    const chosen = [...selection];
+    if (!chosen.length || chosen.some(f=>!/\.(wav|set)$/i.test(f.name)))
+        throw new Error("Choose WAV and optional .set files to add.");
+    const addition = await loadLocalSounds(chosen);
+    const files = [...workspace.files,...addition.files];
+    validateEditedFiles(files);
+    workspace.files=files;
+    workspace.rows=[...workspace.rows,...addition.rows];
+    workspace.edited=true;
+}
+
+export async function replaceLocalRecording(workspace, row, file) {
+    if (!workspace.rows.includes(row) || !file || !/\.wav$/i.test(file.name) || file.size > MAX_FILE)
+        throw new Error("Choose one WAV recording within the 48 MiB file limit.");
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    // Preserve the original path and assigned track, so associated .set
+    // files move with this recording and a new filename cannot change its role.
+    const replacement={...row.file,bytes};
+    const files=workspace.files.map(f=>f===row.file?replacement:f);
+    validateEditedFiles(files);
+    workspace.files=files;
+    row.file=replacement;
+    row.info=inspectWav(bytes);
+    row.replacementName=file.name;
+    workspace.edited=true;
+}
+
+export function removeLocalRecording(workspace, row) {
+    if (!workspace.rows.includes(row)) return;
+    const stem = row.file.path.toLowerCase().replace(/\.wav$/i,"");
+    const numberedStem = validTrack(row.file.track) ? parent(row.file.path).toLowerCase()+four(row.file.track) : null;
+    const numberUnique = numberedStem && workspace.rows.filter(r=>validTrack(r.file.track) &&
+        parent(r.file.path).toLowerCase()+four(r.file.track)===numberedStem).length===1;
+    const sidecars=workspace.files.filter(f=>isSet(f.path) && (
+        f.path.toLowerCase().replace(/\.set$/i,"")===stem ||
+        (numberUnique && f.path.toLowerCase().replace(/\.set$/i,"")===numberedStem)));
+    workspace.files=workspace.files.filter(f=>f!==row.file && !sidecars.includes(f));
+    workspace.rows=workspace.rows.filter(r=>r!==row);
+    workspace.edited=true;
+    return sidecars.length;
 }
 
 export function trackOptions(category, collection, soundType) {
@@ -100,13 +222,14 @@ export function suggestSoundType(rows, category) {
 // are moved/renamed with their original same-directory recording.
 export function prepareWorkspace(workspace, category, collection, soundType) {
     const errors = [], warnings = [], previewFiles = [], output = [];
-    const selectedType = SOUND_TYPES[soundType];
+    const selectedType = Object.hasOwn(SOUND_TYPES,soundType) ? SOUND_TYPES[soundType] : null;
     const profile = getSoundCategory(category)?.profile;
     if (!allowsCollection(category,collection))
         errors.push("Choose a configured sound category and supported upload type.");
     if (profile === "individual" && ["chuff","diesel","steam"].includes(soundType))
         errors.push("Choose a non-engine-specific sound type for this category.");
     if (collection === "individual" && !selectedType) errors.push("Choose the individual sound type.");
+    if (!workspace.rows.length) errors.push("Add at least one WAV recording.");
     const prefix = collection === "pack" ? profile + "/" : "";
     const paths = new Set(), assigned = new Map(), sourceRows = new Map(), sourceNumberRows = new Map();
     const custom = collection === "pack" || soundType === "custom";
@@ -142,7 +265,7 @@ export function prepareWorkspace(workspace, category, collection, soundType) {
         add(file,path);
     }
     for (const file of workspace.files) {
-        if (isWav(file.path) || isReadme(file.path)) continue;
+        if (isWav(file.path) || isReadme(file.path) || file.path === workspace.imported?.metadataPath) continue;
         let path = file.path;
         if (isSet(path)) {
             const stem = path.toLowerCase().replace(/\.set$/i,"");
@@ -173,7 +296,9 @@ export function prepareWorkspace(workspace, category, collection, soundType) {
     // Preserve the original compressed ZIP byte stream when no entry needs
     // renaming or relocation. Otherwise rebuild using unchanged recording bytes.
     const originals = workspace.files.filter(f => !isReadme(f.path));
-    const unchanged = !!workspace.original && !workspace.files.omittedSystemFiles && originals.length === output.length &&
+    // Imported README data must not survive as orphaned local ZIP records.
+    const unchanged = !!workspace.original && !workspace.edited && !workspace.imported?.metadataPath &&
+        !workspace.files.some(f=>isReadme(f.path)) && !workspace.files.omittedSystemFiles && originals.length === output.length &&
         output.every(f => originals.some(g => g.path === f.path && g.bytes === f.bytes));
     return { errors, warnings, previewFiles, output, unchanged };
 }
@@ -226,8 +351,11 @@ export function zipName(name) {
 export async function prepareSubmission(workspace, category, collection, soundType, metadata) {
     const result = prepareWorkspace(workspace,category,collection,soundType);
     if (result.errors.length) throw new Error(result.errors[0]);
-    const file = result.unchanged ? workspace.original : await writeSoundZip(result.output,zipName(metadata.soundName));
-    return addOrReplaceRootReadme(file,{...metadata,soundName:metadata.soundName.replace(/[\r\n]/g," "),originalFileName:(workspace.original?.name || file.name).replace(/[\r\n]/g," ")});
+    const soundName = metadata.soundName.replace(/[\r\n]/g," ");
+    const targetName = zipName(soundName);
+    const file = result.unchanged ? new File([workspace.original],targetName,{type:"application/zip"}) : await writeSoundZip(result.output,targetName);
+    return addOrReplaceRootReadme(file,{...metadata,category,submissionType:collection,soundName,
+        soundType:collection==="individual"?soundType:"",originalFileName:(workspace.original?.name || file.name).replace(/[\r\n]/g," ")});
 }
 
 const node = (tag, textContent, className) => {
@@ -260,7 +388,7 @@ export function mountSoundWorkbench(form, getMetadata) {
         type.value = definition?.profile === "individual" && ["chuff","diesel","steam"].includes(previous) ? "" : previous;
         const packOption = Array.from(collection.options || []).find(o=>o.value==="pack");
         if (packOption) packOption.disabled = !definition?.allowPacks;
-        if (!definition?.allowPacks) collection.value="individual";
+        if (definition && !definition.allowPacks) collection.value="individual";
     };
     configureCategory();
 
@@ -271,7 +399,7 @@ export function mountSoundWorkbench(form, getMetadata) {
     const metadata = () => getMetadata(name.value.trim() || defaultName());
     const show = () => {
         const current = result(), locked = busy || loading;
-        const configured = !!workspace && allowsCollection(category.value,collection.value) && (collection.value !== "individual" || !!type.value);
+        const configured = !!workspace?.rows.length && allowsCollection(category.value,collection.value) && (collection.value !== "individual" || !!type.value);
         typeField.hidden = collection.value !== "individual";
         type.disabled = busy || typeField.hidden;
         preview.disabled = locked || !configured;
@@ -281,12 +409,18 @@ export function mountSoundWorkbench(form, getMetadata) {
         fileInput.disabled = busy;
         category.disabled = busy; collection.disabled = busy; name.disabled = busy;
         drop.classList.toggle("is-busy",busy);
-        for (const control of list.querySelectorAll("input,select")) control.disabled = locked;
+        for (const control of list.querySelectorAll("input,select,button")) control.disabled = locked;
         summary.replaceChildren();
         if (message) summary.append(node("p",message,messageError ? "workbench-error" : ""));
         if (!workspace) return;
         summary.append(node("p",workspace.rows.length + " WAV recording" + (workspace.rows.length === 1 ? "" : "s") +
             " loaded locally" + (workspace.original ? " from " + workspace.original.name : "") + "."));
+        if (workspace.imported) {
+            summary.append(node("p",workspace.imported.metadataPath
+                ? "Existing PMT metadata loaded from " + workspace.imported.metadataPath + ". Review or edit the fields before submitting a new copy."
+                : "Existing ZIP loaded. Review the inferred fields before submitting a new copy."));
+            for (const warning of workspace.imported.warnings) summary.append(node("p",warning,"field-help"));
+        }
         if (current.errors.length || current.warnings.length) {
             const details = node("details");
             details.open = !!current.errors.length;
@@ -298,9 +432,41 @@ export function mountSoundWorkbench(form, getMetadata) {
             if (current.errors.length && configured) summary.append(node("p","You can still audition the recordings in the simulator."));
         } else summary.append(node("p","Track assignments and PMT WAV format validated."));
         if (workspace.original && !current.unchanged)
-            summary.append(node("p","Preparing the ZIP will normalize the recording and settings paths; hidden system files are omitted when rebuilding."));
+            summary.append(node("p","Preparing the ZIP will rebuild the current recordings and settings with fresh metadata; the original ZIP is untouched."));
         if (workspace.original?.size > MAX_UPLOAD)
             summary.append(node("p","The original ZIP exceeds the 20 MB submission limit. Preview and local download remain available."));
+    };
+    const runEdit = async (operation, success) => {
+        if (busy || loading || !workspace) return;
+        const target=workspace, version=++revision;
+        loading=true; message="Preparing recording changes…"; messageError=false; show();
+        try {
+            const value=await operation(target);
+            if (version !== revision) return;
+            message=typeof success === "function" ? success(value) : success;
+        } catch (error) {
+            if (version !== revision) return;
+            message=error.message || String(error); messageError=true;
+        } finally {
+            if (version === revision) { loading=false; renderRows(); }
+        }
+    };
+    const actionButton = (label, callback, aria) => {
+        const button=node("button",label,"app-link");
+        button.type="button";
+        if (aria) button.setAttribute("aria-label",aria);
+        button.addEventListener("click",callback);
+        return button;
+    };
+    const editFileInput = (accept, multiple, label, callback) => {
+        const input=node("input");
+        input.type="file"; input.accept=accept; input.multiple=multiple; input.hidden=true;
+        input.setAttribute("aria-label",label);
+        input.addEventListener("change",()=>{
+            const files=[...input.files];input.value="";
+            if (files.length) callback(files);
+        });
+        return input;
     };
     const renderRows = () => {
         list.replaceChildren();
@@ -311,10 +477,13 @@ export function mountSoundWorkbench(form, getMetadata) {
         const choiceIds = new Set(choices.map(o => o.id));
         const heading = node("h4","Assign PMT tracks");
         list.append(heading,node("p","Select each recording's role. Numbered WAVs are recognized automatically. ZIP preparation uses the assigned track numbers.","field-help"));
+        const addInput=editFileInput(".wav,.set,audio/wav,audio/x-wav",true,"Add recordings to current ZIP",files=>
+            void runEdit(target=>addLocalRecordings(target,files),"Recordings added locally."));
+        list.append(actionButton("Add recordings",()=>addInput.click()),addInput);
         for (const row of workspace.rows) {
             const wrapper = node("div",undefined,"workbench-track");
             const label = node("label");
-            const filename = node("span",row.file.path,"workbench-filename");
+            const filename = node("span",row.file.path + (row.replacementName ? " (replacement: " + row.replacementName + ")" : ""),"workbench-filename");
             const description = node("small",row.info.description || row.info.error,"field-help");
             label.append(filename,description);
             const picker = node("select");
@@ -346,7 +515,13 @@ export function mountSoundWorkbench(form, getMetadata) {
                 message = ""; show();
             });
             label.append(picker);
-            wrapper.append(label,manual);
+            const actions=node("div",undefined,"action-buttons workbench-recording-actions");
+            const replace=editFileInput(".wav,audio/wav,audio/x-wav",false,"Replacement WAV for "+row.file.path,files=>
+                void runEdit(target=>replaceLocalRecording(target,row,files[0]),"WAV replaced locally; track assignment retained."));
+            actions.append(actionButton("Replace WAV",()=>replace.click(),"Replace WAV "+row.file.path),
+                actionButton("Remove",()=>void runEdit(target=>removeLocalRecording(target,row),count=>
+                    "Recording removed locally."+(count?" "+count+" associated .set file(s) also removed.":"")),"Remove WAV "+row.file.path),replace);
+            wrapper.append(label,manual,actions);
             list.append(wrapper);
         }
         show();
@@ -364,7 +539,20 @@ export function mountSoundWorkbench(form, getMetadata) {
             const loaded = await loadLocalSounds(files);
             if (version !== revision) return;
             workspace = loaded;
-            if (loaded.suggestedCategory && !collection.value) {
+            if (loaded.imported) {
+                // Always restore ZIP fields, even over previously selected
+                // settings. An unknown category is left unselected rather
+                // than silently using the last/default locomotive.
+                const imported=loaded.imported;
+                category.value=imported.category;
+                collection.value=imported.collection;
+                type.value="";
+                configureCategory();
+                type.value=imported.soundType;
+                name.value=imported.soundName;
+                category.dispatchEvent(new Event("change"));
+                collection.dispatchEvent(new Event("change"));
+            } else if (loaded.suggestedCategory && !collection.value) {
                 category.value = loaded.suggestedCategory;
                 collection.value = "pack";
                 category.dispatchEvent(new Event("change"));

@@ -2688,3 +2688,5 @@ code {
 .workbench-error { color: #a23228; }
 .workbench-actions { flex-wrap: wrap; }
 .workbench-divider { border: 0; border-top: 1px solid var(--line-strong); margin: 20px 0 0; }
+
+.workbench-recording-actions { margin-top: 8px; flex-wrap: wrap; }

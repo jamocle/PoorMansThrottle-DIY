@@ -305,3 +305,56 @@ category test pass with the supplied fixture library (14 archives, 121 WAVs).
 The controller test also checks dynamic category controls, gallery paths,
 ZIP bytes, and a mocked future-category submission. Worker tests are in the
 separate Cloudflare delivery. No live submissions were made.
+
+## Reopen and correct an existing PMT ZIP
+
+Use **Choose Files** (or drag/drop) in the existing sound submission form
+and select a ZIP downloaded from the website or submission queue. The
+workbench restores category, pack/individual selection, sound name, individual
+playback type, and numbered PMT track assignments. A root PMT README takes
+precedence over a single legacy nested README. Older ZIPs without a playback
+type infer it from the numbered tracks where unambiguous; otherwise they use
+custom playback. If no configured category can be determined from the
+metadata, archive folders or submission filename, select one manually.
+Missing or ambiguous metadata is flagged for review. Category IDs and
+supported collection types are still governed by the existing registry.
+
+All fields remain editable. Use **Add recordings**, **Replace WAV**, and
+**Remove** in the assignment list to change the local selection. Replacement
+retains the original track and associated settings; removal also removes
+matching .set files. WAVs are never transcoded. Preview uses the current
+assignments. **Prepare and Download ZIP** creates a new local archive with
+normalized filenames, unchanged selected WAV bytes and a fresh root README.
+For individual recordings, the README now also includes an optional
+`soundType` field, so the selected playback behavior survives another import.
+Other submission metadata fields remain compatible with the existing
+processor. Historical submission timestamps and identifiers are not restored.
+**Submit** uses the same verified POST endpoint and creates a new submission;
+it does not update or delete any previous publication or queued ZIP.
+No uploads occur during ZIP import, editing, preview or download.
+
+Deploy this incremental patch over the previous DIY sound-categories update.
+No Cloudflare, Windows processor, category registry, firmware or simulator
+audio changes are required.
+
+Verification: use the original supplied sound library for the existing
+regression suite and the converted sound library for the new import tests:
+
+```sh
+PMT_SOUND_FIXTURES=/path/to/original/sounds \
+PMT_CONVERTED_FIXTURES=/path/to/converted/sounds \
+PMT_TEST_SAMPLE_RATE=22050 node --test installer/audio/tests/*.test.mjs
+for rate in 44100 48000; do
+  PMT_SOUND_FIXTURES=/path/to/original/sounds PMT_TEST_SAMPLE_RATE=$rate \
+    node --test installer/audio/tests/audio-preview.test.mjs
+done
+```
+
+The import tests cover all 15 converted ZIPs (125 WAVs), exact recording
+bytes, metadata and tracks before and after export/reopen, legacy metadata,
+unknown categories, adding/replacing/removing recordings and associated
+settings. A form/controller test reopens a miscategorized published ZIP,
+changes its category and name, edits WAVs, previews and downloads without
+uploading, then exercises two explicit new submissions with the existing
+request contract and no prior submission ID. Network, DOM and verification
+are mocked; no live service or interactive browser audio was exercised.

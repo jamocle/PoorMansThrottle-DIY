@@ -254,6 +254,7 @@ export async function addOrReplaceRootReadme(file, metadata) {
         typeof metadata?.submissionType === "string" ? metadata.submissionType.trim() : "";
     const soundName =
         typeof metadata?.soundName === "string" ? metadata.soundName.trim() : "";
+    const soundType = typeof metadata?.soundType === "string" ? metadata.soundType.trim() : "";
     const originalFileName =
         typeof metadata?.originalFileName === "string" ? metadata.originalFileName.trim() : "";
     const uploadedAtEastern =
@@ -334,6 +335,7 @@ export async function addOrReplaceRootReadme(file, metadata) {
         submissionType +
         "\nsoundName = " +
         soundName +
+        (submissionType === "individual" && /^[a-z]+$/.test(soundType) ? "\nsoundType = " + soundType : "") +
         "\nfile = " +
         originalFileName +
         "\nuploadedAtEastern = " +
