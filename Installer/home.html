@@ -4149,7 +4149,7 @@
             </ul>
 
             <p class="note">
-              Uploads must be ZIP files. You provide a descriptive name and select whether the sounds are Diesel or Steam.
+              Select a sound category and enter a descriptive name. The workbench prepares your WAV files or existing ZIP for submission.
             </p>
 
             <p class="note">
@@ -9395,7 +9395,7 @@ ACR7=0</code></pre>
           </div>
 
           <p class="note">
-            Choose Diesel or Steam below, then preview the sounds in your browser or download the original ZIP.
+            Choose a sound category below, then preview the sounds in your browser or download the original ZIP.
             The lists are loaded directly from the Poor Man's Throttle GitHub project, so newly published ZIP files
             appear automatically.
           </p>
@@ -9405,67 +9405,7 @@ ACR7=0</code></pre>
           </p>
         </div>
 
-        <div class="sound-pack-groups">
-          <section class="sound-pack-group" aria-labelledby="dieselSoundPackHeading">
-            <div class="sound-pack-group-header">
-              <div>
-                <div class="card-kicker">Diesel</div>
-                <h3 id="dieselSoundPackHeading">Diesel sounds</h3>
-              </div>
-
-              <img
-                src="diesel-engine.png"
-                alt="Diesel locomotive illustration"
-                class="sound-pack-category-art"
-                width="160"
-                height="72" />
-            </div>
-
-            <div class="sound-library-subgroup">
-              <h4 class="sound-library-subheading">Full Sound Packs</h4>
-              <div class="sound-pack-list" id="dieselSoundPackList">
-                <p class="note">Loading diesel sound packs…</p>
-              </div>
-            </div>
-
-            <div class="sound-library-subgroup">
-              <h4 class="sound-library-subheading">Individual Sounds</h4>
-              <div class="sound-pack-list" id="dieselIndividualSoundList">
-                <p class="note">Loading diesel individual sounds…</p>
-              </div>
-            </div>
-          </section>
-
-          <section class="sound-pack-group" aria-labelledby="steamSoundPackHeading">
-            <div class="sound-pack-group-header">
-              <div>
-                <div class="card-kicker">Steam</div>
-                <h3 id="steamSoundPackHeading">Steam sounds</h3>
-              </div>
-
-              <img
-                src="steam-engine.png"
-                alt="Steam locomotive illustration"
-                class="sound-pack-category-art"
-                width="160"
-                height="72" />
-            </div>
-
-            <div class="sound-library-subgroup">
-              <h4 class="sound-library-subheading">Full Sound Packs</h4>
-              <div class="sound-pack-list" id="steamSoundPackList">
-                <p class="note">Loading steam sound packs…</p>
-              </div>
-            </div>
-
-            <div class="sound-library-subgroup">
-              <h4 class="sound-library-subheading">Individual Sounds</h4>
-              <div class="sound-pack-list" id="steamIndividualSoundList">
-                <p class="note">Loading steam individual sounds…</p>
-              </div>
-            </div>
-          </section>
-        </div>
+        <div class="sound-pack-groups" id="soundPackCategoryGroups"></div>
 
         <section class="crowdsourcing-card" aria-labelledby="crowdsourcingHeading">
           <div class="crowdsourcing-copy">
@@ -9473,7 +9413,7 @@ ACR7=0</code></pre>
             <h3 id="crowdsourcingHeading">Sound Workbench &amp; community submissions</h3>
 
             <p class="note">
-              Try your own Diesel or Steam recordings in the PMT Audio Simulator before sharing them.
+              Try your own recordings in the PMT Audio Simulator before sharing them.
               Prepare a sound pack or individual sounds, download a ZIP, or submit it for evaluation.
             </p>
 
@@ -9496,10 +9436,9 @@ ACR7=0</code></pre>
 
           <form class="sound-upload-form" id="soundPackUploadForm" novalidate>
             <div class="sound-upload-field">
-              <label for="soundPackCategory">Engine type</label>
+              <label for="soundPackCategory">Sound category</label>
               <select id="soundPackCategory" name="category" required>
-                <option value="diesel">Diesel</option>
-                <option value="steam">Steam</option>
+                <option value="">Loading sound categories…</option>
               </select>
             </div>
 

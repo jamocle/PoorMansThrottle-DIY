@@ -5,6 +5,8 @@ import path from "node:path";
 import { loadLocalSounds, prepareWorkspace, prepareSubmission, writeSoundZip, inspectWav, suggestSoundType } from "../pmt-sound-workbench.js";
 import { readSoundZip, buildCatalog } from "../pmt-sound-pack.js";
 
+import { setSoundCategories } from "../pmt-sound-categories.js";
+setSoundCategories(JSON.parse(await fs.readFile(new URL("../../../sounds/categories.json",import.meta.url),"utf8")));
 const root = process.env.PMT_SOUND_FIXTURES;
 const metadata = (category, submissionType, soundName="Local Test") => ({
     category, submissionType, soundName, uploadedAtEastern:"2026-12-23T12:00:00-05:00", easternTimeZoneAbbreviation:"EST"
@@ -111,4 +113,32 @@ test("unsupported WAV may be auditioned but cannot be submitted; custom WAV can 
     const custom=await loadLocalSounds([new File([bytes],"station.wav")]);
     assert.deepEqual(prepareWorkspace(custom,"steam","individual","custom").errors,[]);
     assert.ok(prepareWorkspace(custom,"steam","individual","custom").warnings.some(x=>x.includes("unnumbered")));
+});
+
+test("config-driven General and future categories export the same WAV bytes and correct category metadata",{skip:!root},async()=>{
+    const original=JSON.parse(await fs.readFile(new URL("../../../sounds/categories.json",import.meta.url),"utf8"));
+    const input=await wav();
+    const workspace=await loadLocalSounds([new File([input],"announcement.wav")]);
+    try {
+        setSoundCategories([...original,{id:"electric",label:"Electric",profile:"individual",allowPacks:false},
+            {id:"heritage",label:"Heritage",profile:"steam",allowPacks:true}]);
+        for (const category of ["general","electric"]) {
+            const result=prepareWorkspace(workspace,category,"individual","custom");
+            assert.deepEqual(result.errors,[]);
+            assert.equal(result.previewFiles[0].path,"announcement.wav");
+            const prepared=await readZip(await prepareSubmission(workspace,category,"individual","custom",metadata(category,"individual")));
+            assert.deepEqual(get(prepared,"announcement.wav").bytes,input);
+            assert.match(new TextDecoder().decode(get(prepared,"README.md").bytes),new RegExp("category = "+category));
+            assert.ok(prepareWorkspace(workspace,category,"pack","").errors.length);
+            assert.ok(prepareWorkspace(workspace,category,"individual","diesel").errors.length);
+        }
+        const steam=await loadLocalSounds([await readFile(path.join(root,"steam","Starter_Pack_Steam.zip"))]);
+        const heritage=prepareWorkspace(steam,"heritage","pack","");
+        assert.deepEqual(heritage.errors,[]);
+        assert.ok(heritage.previewFiles.every(f=>f.path.startsWith("steam/")));
+        assert.ok(prepareWorkspace(workspace,"unknown","individual","custom").errors.length);
+        for (const id of ["../escape","upload","con","ELECTRIC","diesel"])
+            assert.throws(()=>setSoundCategories([...original,{id,label:"Bad",profile:"individual",allowPacks:false}]));
+        assert.throws(()=>setSoundCategories([{id:"other",label:"Other",profile:"individual",allowPacks:true}]));
+    } finally {setSoundCategories(original);}
 });

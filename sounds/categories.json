@@ -1,0 +1,5 @@
+[
+  {"id":"diesel","label":"Diesel","profile":"diesel","allowPacks":true},
+  {"id":"steam","label":"Steam","profile":"steam","allowPacks":true},
+  {"id":"general","label":"General","profile":"individual","allowPacks":false}
+]

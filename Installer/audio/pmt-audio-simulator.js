@@ -77,7 +77,7 @@ function momentary(text, invoke) {
     return node;
 }
 
-export async function openSoundPreview({ url, category, collection, displayName, fileName, trigger, localFiles, soundType }) {
+export async function openSoundPreview({ url, category, profile = category, collection, displayName, fileName, trigger, localFiles, soundType }) {
     if (activeDialog) activeDialog.close();
     const dialog = el("dialog", "pmt-audio-preview");
     dialog.setAttribute("aria-label", "PMT Audio Simulator");
@@ -141,7 +141,7 @@ export async function openSoundPreview({ url, category, collection, displayName,
             files = await readSoundZip(bytes);
         }
         if (disposed) return;
-        const catalog = buildCatalog(files, category, collection === "pack");
+        const catalog = buildCatalog(files, profile, collection === "pack");
         status.textContent = catalog.wavs.length + " WAV file" + (catalog.wavs.length === 1 ? "" : "s") + " found.";
         const enable = button("Enable audio preview", async () => {
             enable.disabled = true;
@@ -158,7 +158,7 @@ export async function openSoundPreview({ url, category, collection, displayName,
                     status.textContent = "Preparing audio " + i + " of " + count + "…";
                 }, abort.signal);
                 if (disposed) return;
-                loco = new LocomotiveAudio(engine, category, collection === "individual");
+                loco = new LocomotiveAudio(engine, profile, collection === "individual");
                 loco.run();
                 const originalTracks = new Map(catalog.tracks);
                 body.replaceChildren();
@@ -209,7 +209,7 @@ export async function openSoundPreview({ url, category, collection, displayName,
                         panel.append(top,state);
                     }
                     if (enabled("horn") && loco.hasHorn) {
-                        buttons.append(momentary(category==="steam" ? "Hold whistle" : "Hold horn", value => loco.setHorn(value)),
+                        buttons.append(momentary(profile==="steam" ? "Hold whistle" : "Hold horn", value => loco.setHorn(value)),
                             button("Short horn", () => loco.pulseHorn(.3)),
                             button("Long horn", () => loco.pulseHorn(2)));
                     }
@@ -278,7 +278,7 @@ export async function openSoundPreview({ url, category, collection, displayName,
                 };
 
                 if (collection === "individual") {
-                    const type = select(Object.entries(SOUND_TYPES).map(([key,info])=>[key,info.label]),"Choose sound type…");
+                    const type = select(Object.entries(SOUND_TYPES).filter(([key])=>profile!=="individual"||!["chuff","steam","diesel"].includes(key)).map(([key,info])=>[key,info.label]),"Choose sound type…");
                     const typeField = labeled(localFiles ? "Sound type (change in workbench)" : "What type of sound would you like to preview?",type);
                     type.disabled=!!localFiles;
                     body.append(typeField);

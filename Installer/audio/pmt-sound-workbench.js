@@ -1,6 +1,7 @@
 // The workbench prepares and previews existing recordings locally.
 // No fetch, upload, or audio processing occurs here.
 import { readSoundZip, crc32, trackNumber, SOUND_TYPES, four, roleName } from "./pmt-sound-pack.js";
+import { getSoundCategory, allowsCollection } from "./pmt-sound-categories.js";
 import { openSoundPreview } from "./pmt-audio-simulator.js";
 import { addOrReplaceRootReadme } from "../zip-readme.js";
 
@@ -72,22 +73,24 @@ export async function loadLocalSounds(selection) {
         file, track: validTrack(file.track) ? file.track : null, info: inspectWav(file.bytes)
     }));
     if (!rows.length) throw new Error("No WAV files were found.");
-    const roots = new Set(rows.map(({file}) => file.path.split("/").slice(0,-1).find(p => /^(diesel|steam)$/i.test(p))?.toLowerCase()));
+    const roots = new Set(rows.map(({file}) => file.path.split("/").slice(0,-1).find(p => getSoundCategory(p.toLowerCase())?.allowPacks)?.toLowerCase()));
     const suggestedCategory = roots.size === 1 ? [...roots][0] : undefined;
     return { original, files, rows, suggestedCategory };
 }
 
 export function trackOptions(category, collection, soundType) {
+    const profile = getSoundCategory(category)?.profile;
     const allowed = collection === "individual" ? [soundType] :
-        ["horn", "bell", category === "steam" ? "chuff" : "diesel", "brake", ...(category === "steam" ? ["steam"] : []), "chatter"];
+        ["horn", "bell", ...(profile === "steam" ? ["chuff","steam"] : profile === "diesel" ? ["diesel"] : []), "brake", "chatter"];
     return allowed.flatMap(type => (SOUND_TYPES[type]?.tracks || []).map(id => ({ id, label: four(id) + " · " + roleName(id,type) })));
 }
 
 export function suggestSoundType(rows, category) {
+    const profile = getSoundCategory(category)?.profile;
     const tracks = rows.map(r => r.track);
     if (tracks.some(n => n === null)) return "";
     const matches = Object.entries(SOUND_TYPES).filter(([type, info]) =>
-        !(type === "chuff" && category !== "steam") && !(type === "diesel" && category !== "diesel") &&
+        !(type === "chuff" && profile !== "steam") && !(type === "diesel" && profile !== "diesel") && !(type === "steam" && profile === "individual") &&
         info.tracks.length && tracks.every(n => info.tracks.includes(n)));
     return matches.length === 1 ? matches[0][0] : "";
 }
@@ -98,10 +101,13 @@ export function suggestSoundType(rows, category) {
 export function prepareWorkspace(workspace, category, collection, soundType) {
     const errors = [], warnings = [], previewFiles = [], output = [];
     const selectedType = SOUND_TYPES[soundType];
-    if (!["steam","diesel"].includes(category) || !["pack","individual"].includes(collection))
-        errors.push("Choose an engine and upload type.");
+    const profile = getSoundCategory(category)?.profile;
+    if (!allowsCollection(category,collection))
+        errors.push("Choose a configured sound category and supported upload type.");
+    if (profile === "individual" && ["chuff","diesel","steam"].includes(soundType))
+        errors.push("Choose a non-engine-specific sound type for this category.");
     if (collection === "individual" && !selectedType) errors.push("Choose the individual sound type.");
-    const prefix = collection === "pack" ? category + "/" : "";
+    const prefix = collection === "pack" ? profile + "/" : "";
     const paths = new Set(), assigned = new Map(), sourceRows = new Map(), sourceNumberRows = new Map();
     const custom = collection === "pack" || soundType === "custom";
     const add = (file, path) => {
@@ -155,11 +161,11 @@ export function prepareWorkspace(workspace, category, collection, soundType) {
     };
     if (collection === "pack" || soundType === "horn") need([211,212,213],"Horn attack/sustain/release");
     if (collection === "pack" || soundType === "brake") need([80,81,82],"Brake sequence");
-    if ((collection === "pack" && category === "diesel") || soundType === "diesel") {
+    if ((collection === "pack" && profile === "diesel") || soundType === "diesel") {
         need(SOUND_TYPES.diesel.tracks,"Diesel startup/idle/notches/shutdown");
         if (!assigned.has(100)) warnings.push("Diesel idle (0100) is missing; prime mover preview may be unavailable.");
     }
-    if ((collection === "pack" && category === "steam") || soundType === "chuff") {
+    if ((collection === "pack" && profile === "steam") || soundType === "chuff") {
         if (!SOUND_TYPES.chuff.tracks.some(id => assigned.has(id))) warnings.push("No steam chuff tracks are assigned.");
         for (const id of [100,120,140]) for (let n = id; n < id + 16; n += 4)
             need([n,n+1,n+2,n+3],"Chuff set " + four(n));
@@ -243,7 +249,20 @@ export function mountSoundWorkbench(form, getMetadata) {
     const preview = find("soundWorkbenchPreview"), download = find("soundWorkbenchDownload");
     const clear = find("soundWorkbenchClear"), submit = find("soundPackSubmitButton");
     let workspace = null, revision = 0, busy = false, loading = false, available = false, message = "", messageError = false;
-    for (const [key, info] of Object.entries(SOUND_TYPES)) type.append(option(key, info.label));
+    const configureCategory = () => {
+        const definition = getSoundCategory(category.value);
+        const previous = type.value;
+        type.replaceChildren(option("","Choose how PMT should play this sound"));
+        for (const [key,info] of Object.entries(SOUND_TYPES)) {
+            if (definition?.profile === "individual" && ["chuff","diesel","steam"].includes(key)) continue;
+            type.append(option(key,info.label));
+        }
+        type.value = definition?.profile === "individual" && ["chuff","diesel","steam"].includes(previous) ? "" : previous;
+        const packOption = Array.from(collection.options || []).find(o=>o.value==="pack");
+        if (packOption) packOption.disabled = !definition?.allowPacks;
+        if (!definition?.allowPacks) collection.value="individual";
+    };
+    configureCategory();
 
     const selection = () => [category.value,collection.value,type.value];
     const result = () => workspace ? prepareWorkspace(workspace,...selection()) : null;
@@ -252,7 +271,7 @@ export function mountSoundWorkbench(form, getMetadata) {
     const metadata = () => getMetadata(name.value.trim() || defaultName());
     const show = () => {
         const current = result(), locked = busy || loading;
-        const configured = !!workspace && !!collection.value && (collection.value !== "individual" || !!type.value);
+        const configured = !!workspace && allowsCollection(category.value,collection.value) && (collection.value !== "individual" || !!type.value);
         typeField.hidden = collection.value !== "individual";
         type.disabled = busy || typeField.hidden;
         preview.disabled = locked || !configured;
@@ -362,7 +381,7 @@ export function mountSoundWorkbench(form, getMetadata) {
     };
     const reset = () => {
         revision++; workspace = null; loading = false; message = ""; messageError = false;
-        fileInput.value = ""; type.value = ""; renderRows();
+        fileInput.value = ""; type.value = ""; configureCategory(); renderRows();
     };
     fileInput.addEventListener("change",() => { if (fileInput.files.length) void load(fileInput.files); });
     drop.addEventListener("dragover",event => {
@@ -376,7 +395,8 @@ export function mountSoundWorkbench(form, getMetadata) {
             fileInput.value = ""; void load(event.dataTransfer.files);
         }
     });
-    for (const field of [category,collection,type]) field.addEventListener("change",() => { chooseType(); message = ""; renderRows(); });
+    category.addEventListener("change",() => { configureCategory(); chooseType(); message = ""; renderRows(); });
+    for (const field of [collection,type]) field.addEventListener("change",() => { chooseType(); message = ""; renderRows(); });
     name.addEventListener("input",show);
     clear.addEventListener("click",reset);
     // A text-field Enter must never implicitly send local audio.
@@ -386,7 +406,7 @@ export function mountSoundWorkbench(form, getMetadata) {
     preview.addEventListener("click",() => {
         if (preview.disabled) return;
         const current = result();
-        void openSoundPreview({localFiles:current.previewFiles,category:category.value,collection:collection.value,
+        void openSoundPreview({localFiles:current.previewFiles,category:category.value,profile:getSoundCategory(category.value)?.profile,collection:collection.value,
             soundType:type.value,displayName:name.value.trim() || defaultName(),trigger:preview});
     });
     const prepare = (meta = metadata()) => {

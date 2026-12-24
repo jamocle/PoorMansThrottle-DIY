@@ -269,3 +269,39 @@ done
 The website simulator no longer offers the Grade Crossing button. Manual
 hold, short and long horn/whistle controls remain. The internal crossing
 implementation and firmware functionality are unchanged.
+
+## Configurable sound categories
+
+The authoritative registry is `sounds/categories.json` in the DIY repository.
+The installer reads it on initialization. The Cloudflare Worker reads that same
+public file from the DIY repository's main branch; the Windows submission
+processor reads it from the local DIY checkout. The Worker and processor
+updates are delivered separately; install all three to enable new submissions.
+
+Each category defines an immutable folder ID, a display label, a playback
+profile (`steam`, `diesel`, or `individual`), and `allowPacks` (boolean).
+The individual profile supports non-engine-specific sound types (horn/whistle,
+bell, brake, chatter and custom WAVs), not full locomotive engine packs.
+Steam/diesel profiles reuse their established PMT track mapping and folder
+names inside a locomotive ZIP, even if the public library category ID differs.
+
+To add a category later, edit the registry, commit/push to DIY main, and sync
+the local DIY checkout before processing new submissions. For example:
+`{"id":"electric","label":"Electric","profile":"individual","allowPacks":false}`.
+No website, Worker or processor source edits are needed. Published individual
+archives live under `sounds/<id>/individual/`; pack archives (when enabled)
+live under `sounds/<id>/`. The processor retains its pre-existing individual
+submission scope. It creates the destination directory when processing an
+approved individual submission. Do not rename an existing ID without moving
+its associated library files. Missing or invalid registry data blocks uploads
+rather than accepting unknown categories or unsafe paths. GitHub publication
+and cache propagation can take a short time.
+
+The Grade Crossing button remains removed. No audio engine, horn, diesel,
+chuff, firmware, or source recording changes are included.
+
+Verification: existing 23 simulator/workbench tests plus the config-only
+category test pass with the supplied fixture library (14 archives, 121 WAVs).
+The controller test also checks dynamic category controls, gallery paths,
+ZIP bytes, and a mocked future-category submission. Worker tests are in the
+separate Cloudflare delivery. No live submissions were made.

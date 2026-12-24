@@ -1,5 +1,6 @@
 import { marked } from "https://cdn.jsdelivr.net/npm/marked/lib/marked.esm.js";
 import { mountSoundWorkbench } from "./audio/pmt-sound-workbench.js";
+import { loadSoundCategories, getSoundCategories, getSoundCategory, allowsCollection } from "./audio/pmt-sound-categories.js";
 
 const SOUND_UPLOAD_TIME_ZONE = "America/New_York";
 
@@ -1455,6 +1456,7 @@ function renderSoundPackCategory(category, collection, files) {
                 await openSoundPreview({
                     url: download.href,
                     category,
+                    profile: getSoundCategory(category).profile,
                     collection,
                     displayName: file.displayName,
                     fileName: file.name,
@@ -1506,12 +1508,8 @@ async function loadSoundPacks() {
         status.textContent = "Loading available sounds and sound packs…";
     }
 
-    const collections = [
-        { category: "diesel", collection: "pack" },
-        { category: "diesel", collection: "individual" },
-        { category: "steam", collection: "pack" },
-        { category: "steam", collection: "individual" }
-    ];
+    const collections = getSoundCategories().flatMap(({id,allowPacks}) =>
+        [...(allowPacks ? [{category:id,collection:"pack"}] : []), {category:id,collection:"individual"}]);
 
     const results = await Promise.allSettled(
         collections.map((item) => loadSoundPackCategory(item.category, item.collection))
@@ -1534,7 +1532,7 @@ async function loadSoundPacks() {
     if (status) {
         if (failureCount === 0) {
             status.textContent =
-                "Sound packs and individual sounds are listed automatically from the Diesel and Steam archives.";
+                "Sound packs and individual sounds are listed automatically from the configured sound categories.";
         } else if (failureCount === collections.length) {
             status.textContent =
                 "The sounds library could not be loaded right now. The rest of the installer is still available.";
@@ -1542,6 +1540,34 @@ async function loadSoundPacks() {
             status.textContent =
                 "Some sounds could not be loaded right now. Available downloads are shown below.";
         }
+    }
+}
+
+function renderSoundCategoryGroups() {
+    const groups = document.getElementById("soundPackCategoryGroups");
+    if (!groups) return;
+    groups.replaceChildren();
+    for (const category of getSoundCategories()) {
+        const group = document.createElement("section"); group.className = "sound-pack-group";
+        const header = document.createElement("div"); header.className = "sound-pack-group-header";
+        const title = document.createElement("h3"); title.id = category.id+"SoundPackHeading";
+        title.textContent = category.label+" sounds"; header.append(title);
+        group.setAttribute("aria-labelledby",title.id);
+        if (category.profile !== "individual") {
+            const image = document.createElement("img"); image.src=category.profile+"-engine.png";
+            image.alt=category.profile+" locomotive illustration"; image.className="sound-pack-category-art";
+            image.width=160; image.height=72; header.append(image);
+        }
+        group.append(header);
+        for (const collection of [...(category.allowPacks ? ["pack"] : []),"individual"]) {
+            const section=document.createElement("div");section.className="sound-library-subgroup";
+            const heading=document.createElement("h4");heading.className="sound-library-subheading";
+            heading.textContent=collection==="pack"?"Full Sound Packs":"Individual Sounds";
+            const list=document.createElement("div");list.className="sound-pack-list";list.id=getSoundListId(category.id,collection);
+            const note=document.createElement("p");note.className="note";note.textContent="Loading "+category.label+" "+getSoundCollectionLabel(collection)+"…";
+            list.append(note);section.append(heading,list);group.append(section);
+        }
+        groups.append(group);
     }
 }
 
@@ -2311,7 +2337,7 @@ function updateSoundUploadNamePrompt() {
 
     if (uploadType.value === "pack") {
         nameLabel.textContent = "What is this sound pack?";
-        nameInput.placeholder = category.value === "steam" ? "ALCO Big Boy" : "EMD GP30";
+        nameInput.placeholder = getSoundCategory(category.value)?.profile === "steam" ? "ALCO Big Boy" : "EMD GP30";
         return;
     }
 
@@ -2341,13 +2367,13 @@ async function submitSoundPack(event) {
         return;
     }
 
-    if (category.value !== "diesel" && category.value !== "steam") {
-        setSoundUploadStatus("Select Diesel or Steam before submitting.", "error");
+    if (!getSoundCategory(category.value)) {
+        setSoundUploadStatus("Select a configured sound category before submitting.", "error");
         return;
     }
 
-    if (uploadType.value !== "pack" && uploadType.value !== "individual") {
-        setSoundUploadStatus("Select Full Sound Pack or Individual Sounds before submitting.", "error");
+    if (!allowsCollection(category.value,uploadType.value)) {
+        setSoundUploadStatus("Select a supported upload type for this category.", "error");
         uploadType.focus();
         return;
     }
@@ -2460,9 +2486,14 @@ function initializeSoundPackCrowdsourcing() {
         return;
     }
 
+    const previousCategory = category.value;
+    category.replaceChildren();
+    for (const definition of getSoundCategories()) {
+        const option = document.createElement("option"); option.value=definition.id; option.textContent=definition.label;
+        category.append(option);
+    }
+    category.value = getSoundCategory(previousCategory) ? previousCategory : getSoundCategories()[0]?.id || "";
     updateSoundUploadNamePrompt();
-    category.addEventListener("change", updateSoundUploadNamePrompt);
-    uploadType.addEventListener("change", updateSoundUploadNamePrompt);
 
     soundWorkbench = mountSoundWorkbench(form, soundName => {
         const time = getEasternUploadTime(new Date());
@@ -2471,7 +2502,10 @@ function initializeSoundPackCrowdsourcing() {
             uploadedAtEastern: time.timestamp, easternTimeZoneAbbreviation: time.abbreviation
         };
     });
+    category.addEventListener("change", updateSoundUploadNamePrompt);
+    uploadType.addEventListener("change", updateSoundUploadNamePrompt);
     form.addEventListener("submit", submitSoundPack);
+    updateSoundUploadNamePrompt();
     const config = getSoundUploadConfig();
 
     if (!config.apiUrl || !config.turnstileSiteKey) {
@@ -2918,9 +2952,20 @@ async function initialize() {
     await updateFirmwareInstaller();
     await updateHidFirmwareInstaller();
     await updatePmeFirmwareInstaller();
-    initializeSoundPacks();
     initializeDocumentation();
-    initializeSoundPackCrowdsourcing();
+    try {
+        await loadSoundCategories();
+        renderSoundCategoryGroups();
+        initializeSoundPacks();
+        initializeSoundPackCrowdsourcing();
+    } catch (error) {
+        console.error(error);
+        const status = document.getElementById("soundPacksStatus");
+        if (status) status.textContent = "Sound categories are unavailable. Refresh the page to try again.";
+        const form = document.getElementById("soundPackUploadForm");
+        if (form) for (const control of form.querySelectorAll("input,select,button")) control.disabled=true;
+        setSoundUploadStatus("Sound category configuration could not be loaded. No submission is possible.", "error");
+    }
     initializeChangelog();
     appendCacheBusterToAnchors();
     await loadAndroidGuide();

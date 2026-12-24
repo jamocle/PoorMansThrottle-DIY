@@ -1,3 +1,5 @@
+import { getSoundCategory, allowsCollection } from "./audio/pmt-sound-categories.js";
+
 const ZIP_LOCAL_FILE_HEADER_SIGNATURE = 0x04034B50;
 const ZIP_CENTRAL_DIRECTORY_SIGNATURE = 0x02014B50;
 const ZIP_END_OF_CENTRAL_DIRECTORY_SIGNATURE = 0x06054B50;
@@ -261,11 +263,11 @@ export async function addOrReplaceRootReadme(file, metadata) {
             ? metadata.easternTimeZoneAbbreviation.trim()
             : "";
 
-    if (category !== "diesel" && category !== "steam") {
+    if (!getSoundCategory(category)) {
         throw new Error("A valid sound category is required before README.md can be added.");
     }
 
-    if (submissionType !== "pack" && submissionType !== "individual") {
+    if (!allowsCollection(category, submissionType)) {
         throw new Error("A valid submission type is required before README.md can be added.");
     }
 

@@ -5,6 +5,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { readSoundZip } from "../pmt-sound-pack.js";
+import { setSoundCategories } from "../pmt-sound-categories.js";
+setSoundCategories(JSON.parse(await fs.readFile(new URL("../../../sounds/categories.json",import.meta.url),"utf8")));
 const root=process.env.PMT_SOUND_FIXTURES;
 
 class Element extends EventTarget {
@@ -45,7 +47,8 @@ async function importApp(n){
     let source=await fs.readFile(new URL("../../app.js",import.meta.url),"utf8");
     source=source.replace(/^import \{ marked \} from "[^"]+";/m,"const marked={};")
         .replace('"./audio/pmt-sound-workbench.js"',JSON.stringify(new URL("../pmt-sound-workbench.js",import.meta.url).href));
-    source+="\nexport {initializeSoundPackCrowdsourcing,submitSoundPack};\n// test "+n;
+    source=source.replace('"./audio/pmt-sound-categories.js"',JSON.stringify(new URL("../pmt-sound-categories.js",import.meta.url).href));
+    source+="\nexport {initializeSoundPackCrowdsourcing,submitSoundPack,renderSoundCategoryGroups,loadSoundPacks};\n// test "+n;
     return import("data:text/javascript;base64,"+Buffer.from(source).toString("base64"));
 }
 test("real form controller: local preview and download with no upload config; explicit secure submit only",{skip:!root},async()=>{
@@ -109,6 +112,44 @@ test("real form controller: local preview and download with no upload config; ex
         for(const track of ["0211","0212","0213"])assert.deepEqual(sent.find(f=>f.path===track+".wav").bytes,clip.bytes);
         assert.match(allText(ui2.soundPackUploadStatus),/submitted successfully/);
         assert.ok(ui2.soundWorkbenchPreview.disabled);
+        const original=JSON.parse(await fs.readFile(new URL("../../../sounds/categories.json",import.meta.url),"utf8"));
+        setSoundCategories([...original,{id:"electric",label:"Electric",profile:"individual",allowPacks:false}]);
+        try {
+            const ui3=setup(true), app3=await importApp(3);
+            const groups=new Element("div","soundPackCategoryGroups");ui3.section.append(groups);
+            app3.renderSoundCategoryGroups();
+            assert.ok(groups.find(n=>n.id==="electricIndividualSoundList"));
+            assert.ok(!groups.find(n=>n.id==="electricSoundPackList"));
+            const submitFetch=globalThis.fetch, requestsForLibrary=[];
+            try {
+                globalThis.fetch=async url=>{
+                    requestsForLibrary.push(url);
+                    return Response.json(url.includes("/sounds/electric/individual?") ? [{type:"file",name:"Announcement.zip",sha:"test"}] : []);
+                };
+                await app3.loadSoundPacks();
+                assert.ok(requestsForLibrary.some(url=>url.includes("/sounds/electric/individual?")));
+                assert.ok(!requestsForLibrary.some(url=>url.includes("/sounds/electric?")));
+                assert.ok(groups.find(n=>n.href?.includes("../sounds/electric/individual/Announcement.zip")));
+            } finally {globalThis.fetch=submitFetch;}
+
+            app3.initializeSoundPackCrowdsourcing();
+            assert.ok(ui3.soundPackCategory.children.some(n=>n.value==="electric"));
+            ui3.soundPackCategory.value="electric";ui3.soundPackCategory.dispatchEvent(new Event("change"));
+            assert.equal(ui3.soundUploadType.value,"individual");
+            assert.ok(!ui3.soundWorkbenchType.children.some(n=>n.value==="diesel"));
+            ui3.soundWorkbenchType.value="custom";
+            ui3.soundPackFile.files=[new File([clip.bytes],"announcement.wav")];
+            ui3.soundPackFile.dispatchEvent(new Event("change"));
+            await until(()=>!ui3.soundWorkbenchPreview.disabled);
+            ui3.soundUploadName.value="Electric announcement";ui3.soundUploadName.dispatchEvent(new Event("input"));
+            await until(()=>!ui3.soundPackSubmitButton.disabled);
+            await app3.submitSoundPack(new Event("submit",{cancelable:true}));
+            assert.equal(requests.length,2);
+            assert.equal(requests[1].options.body.get("category"),"electric");
+            const sentElectric=await readSoundZip(new Uint8Array(await requests[1].options.body.get("file").arrayBuffer()),{allFiles:true});
+            assert.deepEqual(sentElectric.find(f=>f.path==="announcement.wav").bytes,clip.bytes);
+        } finally {setSoundCategories(original);}
+
     } finally {
         globalThis.fetch=originalFetch;globalThis.document=originalDocument;globalThis.window=originalWindow;
         URL.createObjectURL=originalURL;URL.revokeObjectURL=originalRevoke;globalThis.setTimeout=originalTimer;
