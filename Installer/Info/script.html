@@ -556,7 +556,7 @@ AC5001=1</code></pre>
           The parameter is only supported for <code>AC&lt;track&gt;=1</code>; not <code>AC=0</code> or <code>ACR</code>.
         </p>
 
-        <h2 style="font-size:1.3rem; margin-top:26px;">List-based automation (LIST and EACH)</h2>
+        <h2 style="font-size:1.3rem; margin-top:26px;">List-based automation (LIST, EACH and RANDOM)</h2>
         <pre><code>LIST [5001,5002,5003]
 EACH
   AC&lt;ITEM&gt;=1
@@ -568,15 +568,27 @@ EACH RANDOM
   AC&lt;ITEM&gt;=1;-25
   PAUSE AL&lt;ITEM&gt;
 END</code></pre>
+        <p>Starting with firmware 5.0.3 revision 383, use standalone <code>RANDOM</code> to select one entry at a time without starting a loop:</p>
+        <pre><code>LIST 1,2,3,4,5
+RANDOM
+AC&lt;ITEM&gt;=1
+PAUSE AL&lt;ITEM&gt;
+RANDOM
+AC&lt;ITEM&gt;=1
+PAUSE AL&lt;ITEM&gt;</code></pre>
+        <p>Each selection draws from a shuffled pool. All entries must be drawn before the pool is shuffled again.
+          An executed <code>LIST</code> always starts a new pool, even if the values are identical. The selected <code>&lt;ITEM&gt;</code>
+          remains available for subsequent commands and pauses until the next selection or list reset.</p>
         <ul class="rule-list">
-          <li><code>LIST</code> defines comma-separated whole-number text with optional signs and leading zeros; duplicates are allowed. An empty <code>LIST []</code> skips the loop body. A new executed list replaces the previous list; an active loop uses a snapshot.</li>
+          <li><code>LIST</code> defines comma-separated whole-number text with optional signs and leading zeros; duplicates are allowed. With 5.0.3 rev383+, brackets are optional for a nonempty list. An empty <code>LIST []</code> skips the loop body. A new executed list replaces the previous list and clears standalone selection; an active loop uses a snapshot.</li>
           <li><code>EACH</code> requires a previously executed list. <code>EACH RANDOM</code> visits every entry in a shuffled order rather than picking repeatedly with replacement.</li>
-          <li><code>&lt;ITEM&gt;</code> can appear one or more times inside a loop only. Each occurrence is replaced before validation and execution; e.g. <code>FX&lt;ITEM&gt;=1</code> or <code>PAUSE &lt;ITEM&gt;</code>. The result must be a valid command or pause. Keywords and substitution tokens are case-insensitive.</li>
+          <li><code>&lt;ITEM&gt;</code> can appear one or more times inside a loop or after a standalone <code>RANDOM</code> selection. Each occurrence is replaced before validation and execution; e.g. <code>FX&lt;ITEM&gt;=1</code> or <code>PAUSE &lt;ITEM&gt;</code>. The result must be a valid command or pause. Keywords and substitution tokens are case-insensitive.</li>
+          <li>Standalone <code>RANDOM</code> requires a nonempty list and no arguments or <code>END</code>. Do not use it inside <code>EACH</code>. Duplicate list entries count separately, and a value may recur after pool exhaustion or an executed list reset. Skipped directives do not change the pool.</li>
           <li><code>END</code> closes the innermost block. Nested <code>EACH</code> blocks are not allowed; <code>IF</code> blocks may be combined with loops where supported, up to 16 total block levels.</li>
-          <li>Every playback instance keeps independent iteration state. A repeat cycle resets that state and randomly ordered lists are reshuffled on traversal.</li>
+          <li>Every playback instance keeps independent iteration and standalone selection state. A repeat cycle resets that state and randomly ordered lists are reshuffled.</li>
           <li>Invalid static structures return <code>ERR:SCRIPT</code>; invalid substituted commands or pauses stop the affected playback instance.</li>
           <li>Dynamic AC/ACR and FX templates are Non-Throttle; other dynamic control templates are conservatively classified as Throttle on S3. List, pause and branching directives do not claim the Throttle lane themselves.</li>
-          <li>Scripts with <code>EACH</code> cannot be adjusted using <code>SA</code> (an otherwise valid adjustment returns <code>ERR:SIZE</code>); edit the saved script.</li>
+          <li>Scripts with <code>EACH</code> or standalone <code>RANDOM</code> cannot be adjusted using <code>SA</code> (an otherwise valid adjustment returns <code>ERR:SIZE</code>); edit the saved script.</li>
         </ul>
 
         <h2 style="font-size:1.3rem; margin-top:26px;">Conditional branching in firmware scripts</h2>
@@ -702,7 +714,7 @@ END</code></pre>
             the adjusted <code>.pmt</code> file automatically. Resolved audio-length pauses may be rewritten to fixed numeric delays.
           </li>
           <li>
-            Timing adjustment is not supported for files containing an <code>EACH</code> or <code>EACH RANDOM</code> block.
+            Timing adjustment is not supported for files containing an <code>EACH</code> or <code>EACH RANDOM</code> block or standalone <code>RANDOM</code>.
             An otherwise valid adjustment returns <code>ERR:SIZE</code>; edit the script instead.
           </li>
           <li>

@@ -2,6 +2,12 @@
 
 ## Smartphone App:
 
+### Version 5.0.4
+* **Improved automation script validation feedback** The script editor now displays a specific, localized error message and highlights the offending line when firmware 5.0.3 or later provides validation details. Unsaved edits are retained so the script can be corrected and saved again.
+* **Fixed script save error handling** Failed saves and renames preserve the original firmware rejection instead of replacing it with a generic error. Cleanup of a rejected final upload is sent only over the responding transport, avoiding unnecessary secondary transfer-state errors.
+* **Fixed WebSocket automation monitoring** Background firmware queries, including script-status polling, now work over an established WebSocket backup connection rather than requiring Bluetooth activation. BLE and PME retain their applicable activation and authorization checks.
+* **Misc refinements and bug squashing** The code monkey has been busy (me).
+
 ### Version 5.0.2
 * **Added Chuff Puff** New Output control to synchronize smoke with steam Chuffs
 * **Fixed issue with some OTA FW Updates** Some users experienced issues flashing FW OTA.
@@ -13,7 +19,6 @@
 * **Added interactive automation prompts** Firmware scripts can now display a message and wait for the user to press OK before continuing. Pending prompts are presented when reconnecting to a device, including connections through PME.
 * **Expanded app-side script controls** Individual firmware automation scripts can now be started and stopped using app-side output controls without consuming firmware FX slots.
 * **Holiday Theming** Added holiday theming.
-* **Misc refinements and bug squashing** The code monkey has been busy (me).
 
 ### Version 4.4.5
 * Fixed slowness on Physical screen on some slower phones and tablets.

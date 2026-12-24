@@ -2,11 +2,14 @@
 
 ## Firmware:
 
+### Version 5.0.4
+* **Added standalone RANDOM in automation scripts** Select a single entry from a shuffled LIST without replacement, using <ITEM> across subsequent commands and audio-length pauses. Once exhausted, the pool reshuffles. Executing LIST always clears the selection and resets the pool, even when the same values are supplied. Nonempty lists also accept unbracketed comma-separated values. Existing EACH and EACH RANDOM traversal behavior is unchanged (rev383).
+* **Misc refinements and bug squashing** The code monkey has been busy (me).
+
 ### Version 5.0.3
 * **Added Force Lights support in automation scripts** `FL1` (enable) and `FL0` (disable) are now allowed in firmware scripts and can be recorded in Throttle mode on Classic ESP32 and ESP32-S3. On S3 they are classified as non-throttle controls. Existing Force Lights runtime safety checks remain unchanged; Controller mode still rejects these commands.
 * **Improved automation script validation errors** Rejected script uploads now return the specific validation reason and the offending line number when available. This covers unsupported commands, invalid pauses, prompts, repeat and list directives, and malformed conditional blocks. Existing saved scripts are not replaced when validation fails.
 * **Improved script upload diagnostics** The bulk transfer protocol retains the accepted byte offset and can now report detailed script validation errors to the app without requiring a new protocol version.
-* **Misc refinements and bug squashing** The code monkey has been busy (me).
 
 ### Version 5.0.2
 * **Added Chuff Puff** New Output control to synchronize smoke with steam Chuffs
@@ -29,6 +32,7 @@
 * **Fixed remote command recording** Accepted `RY` relay commands are now captured in firmware automation recordings with their original payload and timing. Rejected sends are not recorded, and commands executed by scripts do not recursively record themselves.
 * **Improved Classic SD-card discovery** Firmware automation no longer blocks command processing while attempting to initialize an unavailable SD card. Discovery runs in the background, repeated requests share a single probe, and failed probes have a 30-second retry cooldown. Script operations report storage unavailable promptly; if a card is installed, retry after discovery. Already-mounted cards remain immediately available, and S3 storage initialization is unchanged.
 * **Reduced unnecessary ESP-NOW processing and serial noise** S3 rejects recognized binary frames on its standalone text-command receiver before queuing or logging them. Classic rejects malformed and non-text traffic at the same stage. Legitimate inter-device text commands remain available even when the app is disconnected.
+* **Misc refinements and bug squashing** The code monkey has been busy (me).
 
 ### Version 4.0.18
 * **Added Branching in Scripts**. Added the ability for branching logic in automation scripts.

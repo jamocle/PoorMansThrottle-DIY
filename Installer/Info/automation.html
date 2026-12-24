@@ -301,7 +301,9 @@
           or in a shuffled order using <code>EACH RANDOM</code>, and substitute the current value using <code>&lt;ITEM&gt;</code>.
           Use <code>END</code> to close the loop. For example, play every WAV track once in a randomized order,
           using <code>AC&lt;ITEM&gt;=1;-25</code> for a temporary PMTPlayer volume offset and <code>PAUSE AL&lt;ITEM&gt;</code>
-          to wait its resolved duration. See the <a href="script.html">full firmware scripting guide</a> for commands, examples and restrictions.
+          to wait its resolved duration. Firmware 5.0.3 rev383+ also supports standalone <code>RANDOM</code>:
+          select one item at a time, without repeats until the pool is exhausted. Each executed <code>LIST</code> starts a fresh pool,
+          even when it contains the same values. See the <a href="script.html">full firmware scripting guide</a> for commands, examples and restrictions.
         </div>
 
         <div class="callout">

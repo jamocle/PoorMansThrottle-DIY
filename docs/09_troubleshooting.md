@@ -181,7 +181,7 @@ Firmware 3.3 adds SD-backed recording and playback using `SR`, `SR0`, `SRX`, `SR
 | `ERR:DELETE` | `SD=<name>` found the script but the filesystem could not delete it. Check card health and filesystem access. |
 | `ERR:FULL` | The in-memory recording exceeded the 32 KiB firmware script limit. Make the recording shorter or reduce the number of recorded commands. |
 | `ERR:READ` | The script file could not be read completely. Check card/filesystem integrity. |
-| `ERR:SIZE` | The file or adjusted script exceeds 32 KiB; `SA` also rejects scripts containing `EACH`. |
+| `ERR:SIZE` | The file or adjusted script exceeds 32 KiB; `SA` also rejects scripts containing `EACH` or standalone `RANDOM`. |
 | `ERR:EMPTY` | The saved script contains no executable content. Record at least one eligible control command before saving. |
 | `ERR:SCRIPT` | Invalid static script syntax, command, REPEAT count, conditional expression, or list/iteration structure. |
 | `ERR:NO SCRIPT` | REPEAT was sent as an ordinary command; it belongs inside a saved firmware script. |
@@ -193,8 +193,9 @@ For current firmware scripts, also check:
 
 * Conditional keywords and operators are case-insensitive; use FORWARD, REVERSE, NEUTRAL, MOVING, NOT, AND, OR and balanced parentheses.
 * Every IF or EACH block needs a matching END; ELSE IF and ELSE apply only to IF. The combined block nesting limit is 16.
+* Standalone RANDOM (5.0.3 rev383+) requires a previously executed nonempty LIST, takes no arguments, and cannot run inside EACH. It selects without replacement and needs no END. ITEM is available after RANDOM until another executed LIST clears it or RANDOM replaces it.
 * REPEAT n means n additional passes, REPEAT means indefinite, and REPEAT 0 finishes the current pass. Launch mode can be overridden only from within the executing script.
-* SA=+/-ms or SA=name,+/-ms adjusts eligible pauses; scripts containing EACH must be edited instead.
+* SA=+/-ms or SA=name,+/-ms adjusts eligible pauses; scripts containing EACH or standalone RANDOM must be edited instead.
 * On S3 use SP0=name to stop just one active script; SP0 stops all playback. Neither is a substitute for stopping locomotive motion.
 * CV50=1 (default) suppresses grace shutdown during active automation; normal grace policy applies when CV50=0.
 * RT returns boot runtime and can be recorded; direct queries during playback remain available, but firmware playback suppresses individual replies.

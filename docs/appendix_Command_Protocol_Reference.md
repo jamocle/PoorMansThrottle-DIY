@@ -1337,7 +1337,7 @@ Pause normalization:
 * If the script has no `PAUSE` lines at all, a positive adjustment adds the requested time as a trailing pause. A negative adjustment leaves the timing unchanged.
 * If an adjusted pause must exceed the maximum single parsed pause value, firmware splits it into multiple valid `PAUSE` lines.
 * The adjusted file must remain within the existing **32 KiB** script limit.
-* Scripts containing an `EACH` or `EACH RANDOM` block cannot be timing-adjusted with `SA`. After the normal state and content checks, the firmware rejects the adjustment with `ERR:SIZE`; edit the saved script manually instead.
+* Scripts containing an `EACH` or `EACH RANDOM` block or a standalone `RANDOM` directive cannot be timing-adjusted with `SA`. After the normal state and content checks, the firmware rejects the adjustment with `ERR:SIZE`; edit the saved script manually instead.
 * A resolved audio-length pause (`PAUSE AL<track>[+/-<ms>]`) in an otherwise adjustable script is treated as a delay in milliseconds and may be rewritten as a fixed numeric `PAUSE` when the adjusted file is saved.
 
 Saving and active playback:
@@ -1482,6 +1482,8 @@ PAUSE AL<track>[+/-<milliseconds>]
 REPEAT
 REPEAT <n>
 LIST [<integer>,<integer>,...]
+RANDOM
+<instructions with optional <ITEM> substitution>
 EACH
   <script-body instructions with optional <ITEM> substitution>
 END
@@ -1497,7 +1499,7 @@ ELSE
 END
 ```
 
-Brackets in the PAUSE forms indicate an optional argument; the square brackets surrounding LIST entries are literal. The conditional forms are supported by the PoorMansThrottle image, which supplies the boolean-state adapter. The list and fixed-pause engine is shared across script-capable firmware images. Concurrent Throttle/Non-Throttle playback is specific to S3 PoorMansThrottle.
+Brackets in the PAUSE forms indicate an optional argument; the square brackets surrounding LIST entries are literal in the bracketed form. Firmware 5.0.3 rev383+ also accepts a nonempty list without brackets, e.g. `LIST 1,2,3`. The conditional forms are supported by the PoorMansThrottle image, which supplies the boolean-state adapter. The list and fixed-pause engine is shared across script-capable firmware images. Concurrent Throttle/Non-Throttle playback is specific to S3 PoorMansThrottle.
 
 A bare:
 
@@ -1567,13 +1569,33 @@ EACH RANDOM
 END
 ```
 
-* `LIST` defines comma-separated integer text, allowing an optional leading sign, zero, leading zeros and duplicate entries. Empty `LIST []` is valid. Fractional/nonnumeric entries and trailing commas are invalid. A subsequent executed `LIST` replaces the current list; an active traversal uses a snapshot.
+* `LIST` defines comma-separated integer text, allowing an optional leading sign, zero, leading zeros and duplicate entries. Empty `LIST []` is valid. Fractional/nonnumeric entries and trailing commas are invalid. A subsequent executed `LIST` replaces the current list and clears any standalone random selection, even if the values are identical; an active EACH traversal uses a snapshot.
 * `EACH` visits each entry in list order; `EACH RANDOM` shuffles and visits each entry once (not random selection with replacement). Duplicate entries remain separate visits. Empty lists skip the loop body. An executing `EACH` must have loaded a list; defining it in a skipped conditional branch does not satisfy that requirement.
-* `<ITEM>` is case-insensitive and may occur more than once in an instruction inside an `EACH` block. Each occurrence is replaced with the current entry's text. The resolved instruction must conform to the same pause or recordable-control validation rules as its literal equivalent. For example, `FX<ITEM>=1`, `F<ITEM>`, `PAUSE <ITEM>` and `PAUSE AL<ITEM>` use the applicable command's usual range. Dynamic control templates that start with AC/ACR or FX remain Non-Throttle in S3 classification; other dynamic control templates are conservatively classified as Throttle.
+* `<ITEM>` is case-insensitive and may occur more than once in an instruction inside an `EACH` block or after an executed standalone `RANDOM`. Each occurrence is replaced with the current entry's text. The resolved instruction must conform to the same pause or recordable-control validation rules as its literal equivalent. For example, `FX<ITEM>=1`, `F<ITEM>`, `PAUSE <ITEM>` and `PAUSE AL<ITEM>` use the applicable command's usual range. Dynamic control templates that start with AC/ACR or FX remain Non-Throttle in S3 classification; other dynamic control templates are conservatively classified as Throttle.
 * `END` closes the innermost open `IF` or `EACH` block. Nested `EACH` blocks are not supported. Where conditions are supported, `IF` blocks can be nested inside an `EACH` and vice versa; the combined maximum block depth is 16. `ELSE` and `ELSE IF` belong only to `IF` blocks.
-* Each active playback instance owns its list, traversal order, item and conditional state. At a repeat boundary the state resets and a new `EACH RANDOM` traversal is shuffled.
-* Malformed static structure is rejected with `ERR:SCRIPT` at validation; a dynamically substituted invalid command or pause stops the affected playback instance. `SA` timing adjustment does not support scripts containing `EACH`. The list data and script file are subject to the firmware's size and available-memory limits.
+* Each active playback instance owns its list, traversal order, item and conditional state. At a repeat boundary the state resets; a new `EACH RANDOM` traversal or standalone `RANDOM` selection uses a fresh shuffled order.
+* Malformed static structure is rejected with `ERR:SCRIPT` at validation; a dynamically substituted invalid command or pause stops the affected playback instance. `SA` timing adjustment does not support scripts containing `EACH` or standalone `RANDOM`. The list data and script file are subject to the firmware's size and available-memory limits.
 * Script directives are not ordinary transport commands and are not generated directly by the external-command recorder; write them in a saved `.pmt` file.
+
+### Standalone RANDOM (firmware 5.0.3 rev383+)
+
+```text
+LIST 1,2,3,4,5
+RANDOM
+AC<ITEM>=1
+PAUSE AL<ITEM>
+RANDOM
+AC<ITEM>=1
+PAUSE AL<ITEM>
+```
+
+Each executed `RANDOM` selects exactly one entry from the current nonempty list. It does not start a loop and requires no `END`. The selected text remains available in `<ITEM>` across multiple instructions, including audio-length pauses, until the next executed `RANDOM` or `LIST`.
+
+* Entries are drawn in a shuffled order without replacement. After every entry has been selected, the next call reshuffles the list and starts a new cycle. Duplicate entries remain separate selections, so identical values can occur when the list contains duplicates.
+* Executing a new `LIST` discards the previous pool and selection, even if the values are identical. The next selection can therefore match the last selection from the old list. A value may also repeat across exhaustion/refill boundaries.
+* Each script has its own selection state. A skipped `LIST` or `RANDOM` does not change it. A standalone `RANDOM` is not permitted inside an `EACH` block; use the loop's own `<ITEM>` there. When the loop ends, any previous standalone selection remains available unless an executed `LIST` reset it. The standalone pool and EACH traversal order are independent.
+* A missing or empty list, arguments to `RANDOM`, and use of `<ITEM>` before selection are invalid. Where an executed branch does not establish a needed list or selection, the affected script stops rather than using stale data. Invalid static RANDOM usage reports `SCRIPT:<line>:RANDOM` in the PX/1 script-save error payload (ordinary playback rejection is `ERR:SCRIPT`).
+* Standalone `RANDOM` is script-only (ordinary commands return `ERR:NO SCRIPT`) and is non-throttle. The resolved audio or control commands continue to use the standard validation and execution rules.
 
 ### Conditional branching
 
@@ -3071,9 +3093,10 @@ These tokens belong in saved firmware `.pmt` files, not in ordinary device comma
 | `PAUSE AL<track>[+/-<ms>]` | Wait for the resolved audio duration with optional millisecond adjustment. |
 | `PROMPT` / `PROMPT <text>` | Wait for operator acknowledgment (0–160 UTF-8 bytes). Firmware-script only; ordinary command returns `ERR:NO SCRIPT`. |
 | `REPEAT` / `REPEAT n` / `REPEAT 0` | Override repetition for the active script only. |
-| `LIST [<values>]` | Define the current integer list. |
+| `LIST [<values>]` / `LIST <values>` | Define the current integer list; reset standalone RANDOM state. |
 | `EACH` / `EACH RANDOM` | Traverse every entry in order or in a shuffled order. |
-| `<ITEM>` | Substitute the current list entry inside a loop. |
+| `RANDOM` | Select one entry without replacement; reshuffle after exhaustion. |
+| `<ITEM>` | Substitute the current loop item or standalone RANDOM selection. |
 | `IF` / `ELSE IF` / `ELSE` | Select conditional branches where supported. |
 | `END` | End the innermost conditional or iteration block. |
 | `FORWARD`, `REVERSE`, `NEUTRAL`, `MOVING` | Locomotive boolean state tests. |
