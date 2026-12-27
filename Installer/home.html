@@ -9618,20 +9618,47 @@ ACR7=0</code></pre>
             </div>
           </div>
 
-          <p class="note">
-            Web Throttle is being developed as a browser-based option for operating Poor Man's Throttle.
-          </p>
-
-          <p class="note">
-            <strong>Connection requirement:</strong> Your PMT Throttle/Controller must be connected to the
-            same Wi-Fi network as the computer or device running Web Throttle. Operating instructions
-            will be added when the throttle is ready.
-          </p>
-
           <div class="action-buttons">
             <a class="app-link app-link-primary" href="web-throttle.html" target="_blank"
               rel="noopener noreferrer">Open Web Throttle</a>
           </div>
+
+          <p>Operate your locomotive directly from a compatible web browser. Control speed, direction, lights, sounds and firmware scripts without installing additional software.</p>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;margin:16px 0">
+            <span class="pill">Firmware 5.0.5 or later</span>
+            <span class="pill">Same local network</span>
+            <span class="pill">PMT app authentication required</span>
+          </div>
+          <div style="border:1px solid #b68b4e;border-left:5px solid #b68b4e;border-radius:10px;padding:16px;margin:16px 0">
+            <strong>Important: Enable access with the PMT app first.</strong>
+            <p>Open the PMT mobile app, scan for your locomotive and attach to it normally. This establishes the authenticated session that Web Throttle requires. You can leave the app connected. If PMT restarts or its authentication expires, attach again before using Web Throttle.</p>
+            <p>If you skip this step, Web Throttle will report that authentication is required and will not enable locomotive controls.</p>
+          </div>
+          <h3>Getting started</h3>
+          <ol style="line-height:1.65;padding-left:24px">
+            <li><strong>Update PMT:</strong> Install firmware 5.0.5 or later.</li>
+            <li><strong>Connect to Wi-Fi:</strong> Connect PMT and your browser device to the same local network. Find the PMT IPv4 address in the app or your router.</li>
+            <li><strong>Attach using the PMT app:</strong> Complete the normal connection to the locomotive to enable Web Throttle access.</li>
+            <li><strong>Open Web Throttle:</strong> Open Manage Trains, select + Add Train, enter a recognizable name, the PMT IPv4 address and port (default 81), then save. You can save multiple locomotives.</li>
+            <li><strong>Connect:</strong> Select the saved locomotive and press Connect. Web Throttle checks connectivity, firmware version and authentication before enabling controls.</li>
+          </ol>
+          <h3>Operating your locomotive</h3>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px;margin:12px 0 20px">
+            <div style="border:1px solid rgba(128,128,128,.35);border-radius:10px;padding:14px"><strong>Throttle</strong><p style="margin:8px 0 0">Adjust speed and direction, Stop, Brake and Switcher Mode. View live motor telemetry and operating status.</p></div>
+            <div style="border:1px solid rgba(128,128,128,.35);border-radius:10px;padding:14px"><strong>Control</strong><p style="margin:8px 0 0">Operate the outputs configured on your locomotive. Master Volume and Prime Mover appear when audio is enabled. Output indicators reflect acknowledged commands, not live physical feedback.</p></div>
+            <div style="border:1px solid rgba(128,128,128,.35);border-radius:10px;padding:14px"><strong>Firmware Scripts</strong><p style="margin:8px 0 0">Play or repeat scripts stored on PMT. Stop individual running scripts or use Stop All. Concurrent scripts and prompts are supported where available.</p></div>
+            <div style="border:1px solid rgba(128,128,128,.35);border-radius:10px;padding:14px"><strong>Terminal</strong><p style="margin:8px 0 0">Inspect commands and responses for troubleshooting.</p></div>
+          </div>
+          <h3>Having trouble connecting?</h3>
+          <dl style="line-height:1.55">
+            <dt><strong>Authentication required</strong></dt><dd>Attach to the locomotive using the PMT mobile app, then retry Web Throttle.</dd>
+            <dt><strong>Unsupported firmware</strong></dt><dd>Update PMT to version 5.0.5 or later.</dd>
+            <dt><strong>Cannot open PMT WebSocket</strong></dt><dd>Check power, Wi-Fi, IP address, port and browser local-network permission.</dd>
+            <dt><strong>Browser restrictions</strong></dt><dd>Some browsers, particularly on iOS, may block local WebSocket connections. Try a compatible desktop browser.</dd>
+            <dt><strong>PMT is not responding</strong></dt><dd>Check the network and locomotive. If Stop is not confirmed, verify that the locomotive has physically stopped.</dd>
+          </dl>
+          <p class="note">Controls remain disabled until connection and authentication succeed. Web Throttle communicates directly with PMT on your local network; control commands are not routed through an internet server.</p>
+
         </div>
       </div>
     </details>
