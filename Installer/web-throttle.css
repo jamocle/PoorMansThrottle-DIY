@@ -969,6 +969,7 @@
     border-radius: 12px;
     background: #f7f7f7;
 }
+.pmt-script-row[data-running="true"] { grid-template-columns: minmax(0, 1fr) auto; }
 .pmt-script-row .standard-button { margin: 0; padding: 8px 12px; white-space: nowrap; }
 .pmt-script-name { min-width: 0; overflow-wrap: anywhere; }
 .pmt-script-name small { display: block; color: #08752a; }

@@ -1,7 +1,8 @@
 /* PMT output controls and firmware script playback.
  * Protocol: app CvConfigurationService, ThrottleViewModel, FirmwareFunctionAppFlagsCodec,
  * ThrottleConfigurationService, FloatingFirmwareScriptView and PmtScriptService.
- * All train data belongs to the current connection, never localStorage.
+ * Live output states belong to the current connection. Verified configurations
+ * may be reused in memory for the same firmware device and NVS revision.
  */
 (() => {
 "use strict";
@@ -64,6 +65,7 @@ class FeatureRuntime {
         this.session = session;
         this.changed = changed;
         this.current = null;
+        this.outputCache = new Map();
     }
 
     live(c) { return this.current === c && this.session.featureReady(c.link); }
@@ -82,10 +84,11 @@ class FeatureRuntime {
         this.reset();
         const c = this.current = {
             link: this.session.link, queue: [], working: false, held: new Map(), fx: new Map(),
-            outputs: [], outputsLoading: false, outputsError: "", audioEnabled: false,
+            outputs: [], outputsLoading: false, outputsChecking: false, outputsValid: false,
+            outputIdentity: undefined, outputRevision: null, outputsError: "", audioEnabled: false,
             audioLoading: false, audioBusy: false, volume: null, prime: null, volumeEdit: null,
             scripts: [], scriptsLoading: false, scriptsError: "", scriptStatus: null,
-            scriptNames: new Map(), scriptBusy: false, prompt: null, promptBusy: false,
+            scriptNames: new Map(), scriptGeneration: 0, scriptBusy: false, prompt: null, promptBusy: false,
             pollBusy: false, scriptPollingUnavailable: false, scanBusy: false, lastScan: -Infinity, lastAudio: -Infinity, interval: null,
             controlOpen, scriptsOpen
         };
@@ -146,27 +149,94 @@ class FeatureRuntime {
             new RegExp("^ERR:CV" + number + "(?:[?=]|$)", "i").test(line), value === null, value !== null);
         return reply.slice(prefix.length);
     }
-    async loadOutputs(c = this.current) {
-        if (!c || !this.live(c) || c.loadingOutputs) return;
-        c.loadingOutputs = true; c.outputsLoading = true; c.outputsError = ""; this.emit(c);
+    async outputRevision(c) {
         try {
-            const outputs = [];
-            for (let n = 1; n <= FX_COUNT; n++) {
-                const base = 150 + (n - 1) * 7;
-                const name = await this.cv(c, base);
-                if (!name.trim()) continue;
-                const pattern = await this.cv(c, base + 2);
-                if (bounded(pattern, 1, 299) === null) continue;
-                const data = await this.cv(c, base + 1);
-                const direction = await this.cv(c, base + 3);
-                const flags = await this.cv(c, base + 4);
-                const output = parseOutput(n, [name, data, pattern, direction, flags]);
-                if (output) outputs.push(output);
-            }
+            const line = await this.ask(c, "NVS?", line => /^A:NVS=\d+$|^ERR:NVS\?$/i.test(line));
+            const revision = Number(line.slice(6));
+            return Number.isSafeInteger(revision) && revision >= 0 && revision <= 4294967295 ? revision : null;
+        } catch (error) {
+            if (!this.live(c)) throw error;
+            return null; // Older/unavailable revision: read fresh, never reuse a cache.
+        }
+    }
+    async outputDevice(c) {
+        if (c.outputIdentity !== undefined) return c.outputIdentity;
+        try {
+            const line = await this.ask(c, "MAC?", line => /^A:MAC=[0-9A-Z]{10}$|^ERR:MAC\?$/i.test(line));
+            c.outputIdentity = line.slice(6).toUpperCase();
+        } catch (error) {
+            if (!this.live(c)) throw error;
+            c.outputIdentity = null;
+        }
+        return c.outputIdentity;
+    }
+    clearOutputState(c) {
+        for (const entry of c.fx.values()) if (entry.timer != null) this.session.timers.clearTimeout(entry.timer);
+        c.fx.clear();
+        c.volumeEdit = null;
+    }
+    async readOutputRows(c) {
+        const outputs = [];
+        for (let n = 1; n <= FX_COUNT; n++) {
+            const base = 150 + (n - 1) * 7;
+            const name = await this.cv(c, base);
+            if (!name.trim()) continue;
+            const pattern = await this.cv(c, base + 2);
+            if (bounded(pattern, 1, 299) === null) continue;
+            const data = await this.cv(c, base + 1);
+            const direction = await this.cv(c, base + 3);
+            const flags = await this.cv(c, base + 4);
+            const output = parseOutput(n, [name, data, pattern, direction, flags]);
+            if (output) outputs.push(output);
+        }
+        return visibleOutputs(outputs);
+    }
+    async loadOutputs(c = this.current, force = false) {
+        if (!c || !this.live(c) || c.loadingOutputs || c.held.size) return;
+        c.loadingOutputs = c.outputsChecking = true; c.outputsError = ""; this.emit(c);
+        try {
+            const identity = await this.outputDevice(c);
+            const firmware = this.session.state.firmware;
+            const key = identity && firmware ? identity + ":" + firmware : null;
+            let revision = await this.outputRevision(c);
             if (!this.live(c)) return;
-            c.outputs = visibleOutputs(outputs);
-        } catch (error) { this.error(c, "outputs", error); }
-        finally { c.loadingOutputs = c.outputsLoading = false; this.emit(c); }
+            if (!force && revision !== null) {
+                if (c.outputsValid && c.outputRevision === revision) return;
+                const cached = key ? this.outputCache.get(key) : null;
+                if (cached?.revision === revision) {
+                    this.clearOutputState(c);
+                    c.outputs = cached.outputs.map(output => ({ ...output }));
+                    c.outputRevision = revision; c.outputsValid = true;
+                    return;
+                }
+            }
+            // No cache hit: disable controls until a fresh coherent snapshot is read.
+            c.outputsValid = false; c.outputsChecking = false; c.outputsLoading = true;
+            if (key) this.outputCache.delete(key);
+            this.emit(c);
+            for (let attempt = 0; attempt < 2; attempt++) {
+                const outputs = await this.readOutputRows(c);
+                const end = revision === null ? null : await this.outputRevision(c);
+                if (!this.live(c)) return;
+                if (revision !== null && end !== null && revision !== end) {
+                    revision = end;
+                    continue; // Configuration changed during the sweep. Never cache a mixed snapshot.
+                }
+                if (JSON.stringify(c.outputs) !== JSON.stringify(outputs)) this.clearOutputState(c);
+                c.outputs = outputs;
+                c.outputsValid = true;
+                c.outputRevision = end;
+                if (key && end !== null && end === revision) {
+                    this.outputCache.set(key, { revision: end, outputs: outputs.map(output => ({ ...output })) });
+                    if (this.outputCache.size > 32) this.outputCache.delete(this.outputCache.keys().next().value);
+                }
+                return;
+            }
+            throw new Error("Output configuration changed during the read. Press Refresh to try again.");
+        } catch (error) {
+            c.outputsValid = false; c.outputRevision = null;
+            this.error(c, "outputs", error);
+        } finally { c.loadingOutputs = c.outputsChecking = c.outputsLoading = false; this.emit(c); }
     }
     async refreshAudio(c = this.current) {
         if (!c || !this.live(c) || c.audioBusy) return;
@@ -223,7 +293,7 @@ class FeatureRuntime {
     }
     toggle(output, forcedOff = false) {
         const c = this.current;
-        if (!c || !this.live(c) || output.momentary || !c.outputs.includes(output)) return;
+        if (!c || !this.live(c) || !c.outputsValid || c.loadingOutputs || output.momentary || !c.outputs.includes(output)) return;
         const state = this.outputState(c, output.number);
         const linked = output.linked ? this.outputState(c, output.linked) : state;
         if ((state.pending !== null || linked.pending !== null) && !forcedOff) return;
@@ -232,7 +302,7 @@ class FeatureRuntime {
     }
     press(output) {
         const c = this.current;
-        if (!c || !this.live(c) || !output.momentary || !c.outputs.includes(output) || c.held.has(output.number)) return;
+        if (!c || !this.live(c) || !c.outputsValid || c.loadingOutputs || !output.momentary || !c.outputs.includes(output) || c.held.has(output.number)) return;
         const numbers = [output.number, ...(output.linked ? [output.linked] : [])];
         c.held.set(output.number, numbers);
         c.outputsError = ""; this.sendOutput(c, numbers, true);
@@ -267,7 +337,7 @@ class FeatureRuntime {
     }
     async soundVolume(output) {
         const c = this.current;
-        if (!c || !this.live(c) || !c.audioEnabled || output.soundSet === null) return;
+        if (!c || !this.live(c) || !c.outputsValid || c.loadingOutputs || !c.audioEnabled || output.soundSet === null) return;
         const edit = c.volumeEdit = { output, value: null, busy: true, error: "" };
         this.emit(c);
         const key = "ST" + output.soundSet.toString(16).toUpperCase() + ".1";
@@ -318,8 +388,10 @@ class FeatureRuntime {
     async pollScripts(c = this.current) {
         if (!c || !this.live(c) || c.pollBusy || c.scriptBusy || c.scriptPollingUnavailable) return;
         c.pollBusy = true;
+        const generation = c.scriptGeneration;
         try {
             const line = await this.ask(c, "SS?", line => starts(line, "A:SS=") || /^ERR:(?:SS\?|STATE|BUSY)$/i.test(line), true, true);
+            if (!this.live(c) || generation !== c.scriptGeneration) return;
             const status = line.slice(5);
             if (!SCRIPT_STATES.has(status)) throw new Error("Unknown firmware script status.");
             const changed = c.scriptStatus !== status;
@@ -328,13 +400,16 @@ class FeatureRuntime {
             if (!PLAY_STATES.has(status)) { c.scriptNames.clear(); c.lastScan = -Infinity; }
             if (status.endsWith(":PROMPT")) {
                 const query = c.prompt ? "PQ?=" + c.prompt.id : "PQ?";
-                c.prompt = parsePrompt(await this.ask(c, query, line => starts(line, "A:PQ=") || starts(line, "ERR:PQ="), true, true), c.prompt);
+                const prompt = await this.ask(c, query, line => starts(line, "A:PQ=") || starts(line, "ERR:PQ="), true, true);
+                if (!this.live(c) || generation !== c.scriptGeneration) return;
+                c.prompt = parsePrompt(prompt, c.prompt);
             } else c.prompt = null;
             this.emit(c);
             if (c.scriptsOpen && PLAY_STATES.has(status) && (changed || this.session.now() - c.lastScan >= 4000)) {
                 void this.scanRunning(c);
             }
         } catch (error) {
+            if (!this.live(c) || generation !== c.scriptGeneration) return;
             c.scriptStatus = null; c.scriptNames.clear(); c.prompt = null;
             if (/\(ERR:SS\?\)/i.test(error.message)) c.scriptPollingUnavailable = true;
             this.error(c, "status", error);
@@ -343,30 +418,59 @@ class FeatureRuntime {
     async scanRunning(c) {
         if (!this.live(c) || !c.scriptsOpen || c.scanBusy || c.loadingScripts || !PLAY_STATES.has(c.scriptStatus)) return;
         c.scanBusy = true; c.lastScan = this.session.now();
+        const generation = c.scriptGeneration;
         try {
             const names = new Map();
             for (const name of c.scripts) {
-                if (!this.live(c) || !c.scriptsOpen || !PLAY_STATES.has(c.scriptStatus) || c.scriptBusy) return;
+                if (!this.live(c) || generation !== c.scriptGeneration || !c.scriptsOpen || !PLAY_STATES.has(c.scriptStatus) || c.scriptBusy) return;
                 const prefix = "A:SS:" + name + "=";
                 const line = await this.ask(c, "SS?=" + name, line => starts(line, prefix) || line === "ERR:NAME");
+                if (!this.live(c) || generation !== c.scriptGeneration) return;
                 const status = line.slice(prefix.length);
                 if (PLAY_STATES.has(status)) names.set(name, status);
             }
-            if (this.live(c) && PLAY_STATES.has(c.scriptStatus)) c.scriptNames = names;
-        } catch (error) { this.error(c, "status", error); }
+            if (this.live(c) && generation === c.scriptGeneration && PLAY_STATES.has(c.scriptStatus)) c.scriptNames = names;
+        } catch (error) { if (generation === c.scriptGeneration) this.error(c, "status", error); }
         finally { c.scanBusy = false; this.emit(c); }
+    }
+    runningScriptState(c, name) {
+        if (!c || !PLAY_STATES.has(c.scriptStatus)) return null;
+        return c.scriptNames.get(name) || (c.prompt?.name === name ? c.scriptStatus : null);
     }
     async scriptAction(command, name = null) {
         const c = this.current;
         if (!c || !this.live(c) || c.scriptBusy || !["SP1", "SPR", "SP0"].includes(command)) return;
-        if (command === "SP0" ? !PLAY_STATES.has(c.scriptStatus) :
-            !((c.scriptStatus === "IDLE" || PLAY_STATES.has(c.scriptStatus)) && c.scripts.includes(name))) return;
+        if (name !== null && (typeof name !== "string" || !SCRIPT_NAME.test(name) || !c.scripts.includes(name))) return;
+        if (command === "SP0") {
+            if (!PLAY_STATES.has(c.scriptStatus) || (name !== null && !this.runningScriptState(c, name))) return;
+        } else if (name === null || this.runningScriptState(c, name) ||
+            !(c.scriptStatus === "IDLE" || PLAY_STATES.has(c.scriptStatus))) return;
+        // Invalidate any status/name query started before this command. A late
+        // response must not restore a stopped script or clear other running rows.
+        c.scriptGeneration++;
+        c.lastScan = -Infinity;
         c.scriptBusy = true; c.scriptsError = ""; this.emit(c);
         try {
             await this.ask(c, command + (name ? "=" + name : ""), line => line === "ACK:" + command ||
                 /^ERR:(?:STATE|BUSY|NAME|SD|READ|SCRIPT|NOTFOUND|NOFILE|COMMAND|MEM|SIZE|EMPTY|INVALID|NO SCRIPT)(?:[:=].*)?$/i.test(line) ||
                 starts(line, "ERR:" + command), false, true);
-            c.lastScan = -Infinity; c.scriptNames.clear();
+            if (!this.live(c)) return;
+            if (command === "SP0") {
+                if (name === null) {
+                    c.scriptNames.clear();
+                    c.prompt = null;
+                } else {
+                    c.scriptNames.delete(name);
+                    if (c.prompt?.name === name) c.prompt = null;
+                }
+            } else {
+                // An accepted start is authoritative until the next status scan.
+                // Hide duplicate start actions immediately after the ACK.
+                const started = command === "SPR" ? "REPEAT" : "PLAY";
+                c.scriptNames.set(name, started);
+                if (c.scriptStatus === "IDLE") c.scriptStatus = started;
+            }
+            c.lastScan = -Infinity;
         } catch (error) { this.error(c, "scripts", error); }
         finally { c.scriptBusy = false; this.emit(c); void this.pollScripts(c); }
     }
@@ -459,10 +563,13 @@ function attach(session) {
         caption.append(title, state);
         const play = button("▶ Play", "Play " + name);
         const repeat = button("↻ Repeat", "Repeat " + name);
+        const stop = button("■ Stop", "Stop " + name, "standard-button pmt-script-stop");
+        stop.hidden = true;
         play.addEventListener("click", () => void runtime.scriptAction("SP1", name));
         repeat.addEventListener("click", () => void runtime.scriptAction("SPR", name));
-        row.append(caption, play, repeat); scriptList.append(row);
-        scriptRows.set(name, { play, repeat, state });
+        stop.addEventListener("click", () => void runtime.scriptAction("SP0", name));
+        row.append(caption, play, repeat, stop); scriptList.append(row);
+        scriptRows.set(name, { row, play, repeat, stop, state });
     }
 
     function render(c) {
@@ -478,9 +585,9 @@ function attach(session) {
             scriptList.replaceChildren(); scriptRows.clear();
             if (names) for (const name of names) makeScript(name);
         }
-        byId("outputRefresh").disabled = !connected || c.outputsLoading || c.held.size > 0;
+        byId("outputRefresh").disabled = !connected || c.loadingOutputs || c.held.size > 0;
         notice("outputMessage", !connected ? "Connect to load the locomotive's output controls." :
-            c.outputsError || (c.outputsLoading ? "Reading output configuration…" :
+            c.outputsError || (c.outputsChecking ? "Checking output configuration…" : c.outputsLoading ? "Reading output configuration…" :
                 outputs.length ? "" : "No configured outputs found."), Boolean(c?.outputsError));
         byId("outputStateHelp").hidden = !connected || !outputs.length;
         byId("outputAudio").hidden = !c?.audioEnabled;
@@ -499,13 +606,13 @@ function attach(session) {
             const entry = { on: primary.on === linked.on ? primary.on : null,
                 pending: primary.pending !== null ? primary.pending : linked.pending };
             // Do not disable an actively held control: it still owns pointer capture.
-            action.disabled = !connected || c.outputsLoading || (!output.momentary && entry.pending !== null);
+            action.disabled = !connected || !c.outputsValid || c.loadingOutputs || (!output.momentary && entry.pending !== null);
             action.dataset.on = String(entry.on === true || held);
             if (!output.momentary) action.setAttribute("aria-pressed", entry.on === null ? "mixed" : String(entry.on));
             volume.hidden = output.soundSet === null || !c.audioEnabled;
-            volume.disabled = !connected || c.outputsLoading;
+            volume.disabled = !connected || !c.outputsValid || c.loadingOutputs;
             off.hidden = output.momentary || entry.on !== null;
-            off.disabled = !connected || c.outputsLoading;
+            off.disabled = !connected || !c.outputsValid || c.loadingOutputs;
             image.src = iconPath(entry.on === true || held);
             status.dataset.unknown = String(entry.on === null && !held);
             stateText.textContent = held ? "Held" : entry.pending !== null ? "Sending…" : entry.on === null ? "Unknown" : entry.on ? "On" : "Off";
@@ -543,8 +650,14 @@ function attach(session) {
             (activeNames.length ? "Running: " + activeNames.join(", ") : c.prompt ? "Running: " + c.prompt.name : (c.scanBusy || c.scriptsLoading ? "Running (checking script name…)" : "Running (name not available)")) : "";
         for (const [name, row] of scriptRows) {
             const enabled = connected && !c.scriptBusy && !c.scriptsLoading && (status === "IDLE" || PLAY_STATES.has(status));
-            row.play.disabled = row.repeat.disabled = !enabled;
-            row.state.textContent = c.scriptNames.has(name) ? (c.scriptNames.get(name).startsWith("REPEAT") ? "Repeating" : "Playing") : "";
+            const running = runtime.runningScriptState(c, name);
+            row.play.hidden = row.repeat.hidden = Boolean(running);
+            row.play.disabled = row.repeat.disabled = !enabled || Boolean(running);
+            row.stop.hidden = !running;
+            row.stop.disabled = !running || !enabled;
+            row.row.dataset.running = String(Boolean(running));
+            row.state.textContent = running ? (running.endsWith(":PROMPT") ? "Waiting for prompt" :
+                running.startsWith("REPEAT") ? "Repeating" : "Playing") : "";
         }
         const prompt = c?.prompt;
         byId("scriptPrompt").hidden = !prompt;
@@ -556,7 +669,7 @@ function attach(session) {
     }
 
     byId("outputRefresh").addEventListener("click", () => {
-        void runtime.loadOutputs(); void runtime.refreshAudio();
+        void runtime.loadOutputs(runtime.current, true); void runtime.refreshAudio();
     });
     control.addEventListener("toggle", () => {
         const c = runtime.current;
