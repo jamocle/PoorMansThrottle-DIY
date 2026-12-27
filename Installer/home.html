@@ -161,7 +161,7 @@
 </head>
 
 <body>
-  <main class="wrap">
+  <main class="wrap home-hub">
     <section class="hero" aria-label="Poor Man's Throttle installer">
       <div class="hero-grid">
         <div class="hero-copy">
@@ -9601,6 +9601,40 @@ ACR7=0</code></pre>
         </div>
       </div>
     </details>
+
+    <details class="section" id="webThrottleSection" data-section-url="web-throttle">
+      <summary>
+        <span class="section-title">
+          <img src="web-throttle.png" alt="" class="section-icon" />
+          <span>Web Throttle</span>
+        </span>
+      </summary>
+
+      <div class="section-content">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3>Control your railroad from a web browser.</h3>
+            </div>
+          </div>
+
+          <p class="note">
+            Web Throttle is being developed as a browser-based option for operating Poor Man's Throttle.
+          </p>
+
+          <p class="note">
+            <strong>Connection requirement:</strong> Your PMT Throttle/Controller must be connected to the
+            same Wi-Fi network as the computer or device running Web Throttle. Operating instructions
+            will be added when the throttle is ready.
+          </p>
+
+          <div class="action-buttons">
+            <a class="app-link app-link-primary" href="web-throttle.html" target="_blank"
+              rel="noopener noreferrer">Open Web Throttle</a>
+          </div>
+        </div>
+      </div>
+    </details>
   </main>
 
   <dialog class="welcome-dialog" id="welcomeDialog" aria-labelledby="welcomeDialogTitle"
@@ -9762,6 +9796,128 @@ ACR7=0</code></pre>
         });
       }
     });
+  </script>
+  <!-- Section deep links work without the main JavaScript module. -->
+  <script id="pmtSectionNavigation">
+    (() => {
+        "use strict";
+
+        const SECTION_URL_ATTRIBUTE = "data-section-url";
+        const sections = Array.from(document.querySelectorAll(
+            `details[${SECTION_URL_ATTRIBUTE}]`
+        ));
+        if (!sections.length) {
+            return;
+        }
+
+        const keyOf = (section) => section.getAttribute(SECTION_URL_ATTRIBUTE) || "";
+        const parentOf = (section) =>
+            section.parentElement?.closest(`details[${SECTION_URL_ATTRIBUTE}]`) || null;
+        const sectionsByKey = new Map(sections
+            .map((section) => [keyOf(section), section])
+            .filter(([key]) => Boolean(key)));
+
+        const isEffectivelyOpen = (section) => {
+            if (!section.open) {
+                return false;
+            }
+            for (let parent = parentOf(section); parent; parent = parentOf(parent)) {
+                if (!parent.open) {
+                    return false;
+                }
+            }
+            return true;
+        };
+
+        const currentHash = () => sections
+            .filter(isEffectivelyOpen)
+            .map(keyOf)
+            .filter(Boolean)
+            .map(encodeURIComponent)
+            .join(",");
+
+        // Keep default-expanded markup without adding a hash at startup.
+        // This preserves the welcome dialog's existing no-hash entry behavior
+        // and ignores queued native toggle events from initial HTML parsing.
+        let lastOpenHash = currentHash();
+
+        const writeHash = (hash) => {
+            const url = new URL(window.location.href);
+            url.hash = hash;
+            if (url.href === window.location.href) {
+                return;
+            }
+            try {
+                window.history.replaceState(window.history.state, "", url.href);
+            } catch {
+                // Restricted browser contexts may deny replaceState.
+                window.location.hash = url.hash;
+            }
+        };
+
+        const syncFromOpenState = () => {
+            const hash = currentHash();
+            if (hash === lastOpenHash) {
+                return;
+            }
+            lastOpenHash = hash;
+            writeHash(hash);
+        };
+
+        const readRequestedKeys = () => window.location.hash.slice(1)
+            .split(",")
+            .map((value) => {
+                try {
+                    return decodeURIComponent(value).trim();
+                } catch {
+                    return value.trim();
+                }
+            })
+            .filter(Boolean);
+
+        const syncFromHash = (initial = false) => {
+            const keys = readRequestedKeys();
+            const requested = keys
+                .map((key) => sectionsByKey.get(key))
+                .filter(Boolean);
+
+            if (!keys.length && initial) {
+                return;
+            }
+
+            if (keys.length && !requested.length) {
+                lastOpenHash = currentHash();
+                writeHash(lastOpenHash);
+                return;
+            }
+
+            // Apply all requested sections and their containing sections before
+            // writing the canonical hash. Queued native toggle events then see
+            // the same snapshot and cannot overwrite the restored URL.
+            for (const section of sections) {
+                section.open = false;
+            }
+            for (const section of requested) {
+                for (let current = section; current; current = parentOf(current)) {
+                    current.open = true;
+                }
+            }
+
+            lastOpenHash = currentHash();
+            writeHash(lastOpenHash);
+
+            if (requested.length) {
+                const target = requested[requested.length - 1];
+                window.requestAnimationFrame(() => target.scrollIntoView({ block: "start" }));
+            }
+        };
+
+        for (const section of sections) {
+            section.addEventListener("toggle", syncFromOpenState);
+        }
+        window.addEventListener("hashchange", () => syncFromHash());
+        syncFromHash(true);
+    })();
   </script>
 </body>
 

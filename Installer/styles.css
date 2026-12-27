@@ -2902,3 +2902,49 @@ code {
     .workbench-stepper li { padding-top: 4px; padding-bottom: 4px; }
     .workbench-dialog-footer { padding-top: 6px; padding-bottom: 6px; }
 }
+
+/* Information Hub: wider sections and larger expander artwork. */
+.wrap.home-hub {
+    width: 90%;
+    max-width: none;
+    padding-inline: 0;
+}
+
+.home-hub .section-icon {
+    width: 56px;
+    height: 56px;
+}
+
+.home-hub .subsection-icon {
+    width: 44px;
+    height: 44px;
+}
+
+.home-hub .section-title {
+    max-width: 100%;
+}
+
+.home-hub .section-title > span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 520px) {
+    .home-hub .section>summary {
+        padding-inline: 12px 52px;
+    }
+
+    .home-hub .subsection>summary {
+        padding-inline: 10px 48px;
+    }
+
+    .home-hub .section>summary::after,
+    .home-hub .subsection>summary::after {
+        right: 10px;
+    }
+
+    .home-hub .section-title {
+        gap: 8px;
+        padding-right: 0;
+    }
+}

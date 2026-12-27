@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate, max-age=0" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
+  <title>Web Throttle | Poor Man's Throttle</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="web-throttle.css" />
+</head>
+<body>
+  <main class="wrap web-throttle-page">
+    <header class="hero throttle-header">
+      <div class="throttle-brand">
+        <img class="throttle-icon" src="web-throttle.png" alt="" />
+        <div>
+          <div class="eyebrow">Poor Man’s Throttle</div>
+          <h1>Web Throttle</h1>
+        </div>
+      </div>
+      <div class="throttle-header-actions">
+        <a class="back-link" href="home.html#web-throttle">Back to PMT Info Hub</a>
+        <button class="app-link app-link-primary" id="trainsOpen" type="button"
+          aria-haspopup="dialog" aria-controls="trainsDialog" disabled>Trains</button>
+      </div>
+    </header>
+
+    <section class="card throttle-selection" aria-labelledby="trainSelectionHeading">
+      <h2 id="trainSelectionHeading">Select train</h2>
+      <label class="sr-only" for="trainSelect">Select train</label>
+      <div class="selection-row">
+        <select id="trainSelect" disabled>
+          <option value="">No saved trains</option>
+        </select>
+        <span class="throttle-connection-status" id="throttleConnectionStatus" role="status">Not connected</span>
+      </div>
+      <p id="selectedTrainAddress" class="note"></p>
+      <p class="note">Requires PMT firmware 5.0.5 or later.</p>
+      <p id="mainStatus" class="throttle-status" role="status" aria-live="polite">Loading train manager…</p>
+      <noscript><p class="note">JavaScript is required to manage trains.</p></noscript>
+    </section>
+
+    <section class="standard-throttle" aria-labelledby="throttleTrainName">
+      <div class="standard-heading">
+        <h2 id="throttleTrainName">No train selected</h2>
+        <span id="throttleFirmware" class="note"></span>
+      </div>
+      <div class="standard-grid">
+        <section class="standard-instrument" aria-label="Live locomotive instrumentation">
+          <div class="instrument-main">
+            <div class="instrument-top">
+              <div class="instrument-caption">Prime Mover<br />Engine RPM %</div>
+              <div class="instrument-indicators">
+                <span class="instrument-battery" id="throttleBattery" data-state="unknown">Battery —</span>
+                <span class="instrument-wifi" id="throttleWifi" data-state="unknown">Wi-Fi</span>
+              </div>
+            </div>
+            <div class="instrument-reading"><span id="throttleActual">—</span><span class="instrument-unit">%</span></div>
+            <progress id="throttleActualGauge" class="instrument-progress" max="100" value="0" aria-label="Applied throttle"></progress>
+            <span class="instrument-applied">Applied throttle</span>
+          </div>
+          <div class="instrument-details">
+            <div class="instrument-cell"><span>Direction</span><strong id="throttleDirection">—</strong></div>
+            <div class="instrument-cell"><span>Notch</span><strong id="throttleNotch">—</strong></div>
+            <div class="instrument-cell instrument-status"><span>Status</span><strong id="throttleFlags">—</strong>
+              <small id="throttleMotorStatus">No motor telemetry</small><small id="throttleDeviceMode">—</small></div>
+          </div>
+        </section>
+        <section class="standard-controls" aria-labelledby="throttleControlsHeading">
+          <div class="command-heading">
+            <h3 id="throttleControlsHeading">Throttle Command</h3>
+            <output id="throttleCommandValue" for="throttleRange">0%</output>
+          </div>
+          <div class="throttle-scale" aria-hidden="true">
+            <span>0</span><span>1</span><span>2</span><span>3</span><span>4</span>
+            <span>5</span><span>6</span><span>7</span><span>8</span>
+          </div>
+          <input id="throttleRange" class="standard-slider" type="range" min="0" max="100" step="1"
+            value="0" aria-label="Throttle command percentage" disabled />
+          <div class="standard-direction">
+            <button id="throttleReverse" class="standard-button direction-button" type="button" aria-pressed="false" disabled>Reverse</button>
+            <button id="throttleForward" class="standard-button direction-button" type="button" aria-pressed="true" disabled>Forward</button>
+          </div>
+          <div class="standard-actions">
+            <button id="throttleStop" class="standard-button" type="button" disabled>Stop</button>
+            <button id="throttleBrake" class="standard-button" type="button" disabled>Brake</button>
+            <label class="standard-switcher"><span>Switcher</span><input id="throttleSwitcher" type="checkbox" role="switch" disabled /><span class="switcher-track" aria-hidden="true"></span></label>
+          </div>
+        </section>
+      </div>
+      <button id="throttleConnect" class="standard-button standard-connect" type="button" disabled>Connect</button>
+      <p id="throttleNotice" class="throttle-status" role="status" aria-live="polite"></p>
+    </section>
+
+    <details class="card throttle-terminal pmt-feature" id="throttleOutputControls">
+      <summary class="throttle-terminal-summary">
+        <img src="web-throttle-assets/lights.png" alt="" class="throttle-terminal-icon" />
+        <span>Control</span>
+        <span class="throttle-terminal-chevron" aria-hidden="true"></span>
+      </summary>
+      <div class="throttle-terminal-content">
+        <div class="pmt-feature-toolbar">
+          <p class="throttle-status" id="outputMessage" role="status">Connect to load the locomotive's output controls.</p>
+          <button type="button" class="app-link" id="outputRefresh" disabled>Refresh</button>
+        </div>
+        <div id="outputAudio" class="pmt-audio-controls" hidden>
+          <div class="pmt-master-volume">
+            <span>Volume</span>
+            <button id="volumeDown" class="pmt-volume-button" type="button" aria-label="Decrease master volume" disabled>−</button>
+            <output id="masterVolume" aria-label="Master volume">—</output>
+            <button id="volumeUp" class="pmt-volume-button" type="button" aria-label="Increase master volume" disabled>+</button>
+          </div>
+          <button type="button" id="primeMover" class="pmt-prime-mover" aria-pressed="false" disabled>
+            <span>Prime Mover</span>
+            <img id="primeMoverImage" class="pmt-indicator" src="web-throttle-assets/lightoff.png" alt="" />
+            <small id="primeMoverState">—</small>
+          </button>
+        </div>
+        <p class="throttle-status" id="audioMessage" role="status"></p>
+        <div class="pmt-output-list" id="outputList"></div>
+        <p class="note pmt-feature-note" id="outputStateHelp" hidden>Hold momentary buttons to activate them. Indicators show the last acknowledged command from this connection, not live output feedback.</p>
+        <section id="soundVolumeEditor" class="pmt-sound-editor" aria-labelledby="soundVolumeTitle" hidden>
+          <div class="pmt-feature-toolbar">
+            <h3 id="soundVolumeTitle">Sound volume</h3>
+            <button id="soundVolumeClose" class="app-link" type="button">Close</button>
+          </div>
+          <label for="soundVolumeRange">Volume offset <output id="soundVolumeValue" for="soundVolumeRange">0%</output></label>
+          <input id="soundVolumeRange" type="range" min="-100" max="100" step="1" value="0" disabled />
+          <div class="pmt-volume-scale"><span>−100%</span><span>0%</span><span>+100%</span></div>
+          <p id="soundVolumeMessage" class="throttle-status" role="status"></p>
+        </section>
+      </div>
+    </details>
+
+    <details class="card throttle-terminal pmt-feature" id="throttleScripts">
+      <summary class="throttle-terminal-summary">
+        <img src="web-throttle-assets/scripting.png" alt="" class="throttle-terminal-icon" />
+        <span>Firmware Scripts</span>
+        <span class="throttle-terminal-chevron" aria-hidden="true"></span>
+      </summary>
+      <div class="throttle-terminal-content">
+        <div class="pmt-feature-toolbar">
+          <span id="scriptStatus" class="pmt-script-status" role="status">Not connected</span>
+          <button type="button" id="scriptsRefresh" class="app-link" disabled>Refresh</button>
+          <button type="button" id="scriptsStop" class="standard-button pmt-script-stop" disabled>■ Stop</button>
+        </div>
+        <p id="scriptRunning" class="throttle-status" role="status"></p>
+        <section class="pmt-script-prompt" id="scriptPrompt" aria-label="Firmware script prompt" hidden>
+          <strong id="scriptPromptName"></strong>
+          <p id="scriptPromptText" role="status"></p>
+          <button id="scriptPromptOk" class="standard-button" type="button" disabled>OK</button>
+        </section>
+        <p id="scriptMessage" class="throttle-status" role="status">Connect to load firmware scripts.</p>
+        <div class="pmt-script-list" id="scriptList"></div>
+      </div>
+    </details>
+
+    <details class="card throttle-terminal" id="throttleTerminal">
+      <summary class="throttle-terminal-summary">
+        <img src="web-throttle-terminal.png" alt="" class="throttle-terminal-icon" />
+        <span>Terminal</span>
+        <span class="throttle-terminal-chevron" aria-hidden="true"></span>
+      </summary>
+      <div class="throttle-terminal-content">
+        <div class="throttle-terminal-toolbar">
+          <div class="throttle-terminal-connection" id="terminalConnection">Not connected</div>
+          <label class="throttle-terminal-filter"><input type="checkbox" id="terminalTelemetry" /> Show live telemetry</label>
+          <button class="app-link" type="button" id="terminalCopy" disabled>Copy</button>
+          <button class="app-link" type="button" id="terminalClear" disabled>Clear</button>
+        </div>
+        <div id="terminalOutput" class="throttle-terminal-output" tabindex="0" role="region"
+          aria-label="PMT terminal output"></div>
+        <form id="terminalForm" class="throttle-terminal-form">
+          <label class="sr-only" for="terminalCommand">PMT command</label>
+          <input id="terminalCommand" type="text" maxlength="2048" autocomplete="off" autocapitalize="none"
+            spellcheck="false" placeholder="Enter PMT command…" disabled />
+          <button class="standard-button" id="terminalSend" type="submit" disabled>Send</button>
+        </form>
+        <p class="note throttle-terminal-help">Commands go directly to the connected PMT. Motion commands can move the locomotive. The console keeps the latest 1,000 lines; Copy includes displayed lines.</p>
+        <p class="throttle-status" id="terminalStatus" role="status" aria-live="polite"></p>
+      </div>
+    </details>
+  </main>
+
+  <dialog class="trains-dialog" id="trainsDialog" aria-labelledby="trainsHeading">
+    <header class="trains-dialog-header">
+      <div>
+        <h2 id="trainsHeading">Manage Trains</h2>
+        <p class="note">Your trains are saved in this browser.</p>
+      </div>
+      <button class="app-link trains-close" type="button" id="trainsClose" aria-label="Close train manager">Close</button>
+    </header>
+
+    <div class="trains-dialog-body">
+      <div class="trains-list-header">
+        <h3>Saved trains <span class="train-count" id="trainCount">0</span></h3>
+        <button class="app-link app-link-primary" id="trainAdd" type="button" aria-controls="trainForm">+ Add Train</button>
+      </div>
+      <p id="trainEmpty" class="note">No trains have been added yet.</p>
+      <ul class="trains-list" id="trainList" aria-label="Saved trains"></ul>
+
+      <form class="train-form" id="trainForm" hidden novalidate aria-labelledby="trainFormHeading">
+        <h3 id="trainFormHeading">Add Train</h3>
+        <div class="train-field">
+          <label for="trainName">Train Name</label>
+          <input id="trainName" name="name" type="text" maxlength="80" autocomplete="off" required
+            placeholder="e.g. BNSF" />
+        </div>
+        <div class="train-field">
+          <label for="trainIp">IP Address</label>
+          <input id="trainIp" name="ip" type="text" maxlength="15" inputmode="decimal" autocomplete="off"
+            autocapitalize="none" spellcheck="false" required placeholder="e.g. 192.168.1.101" />
+          <p class="note">Enter the train’s IPv4 address without a port or URL.</p>
+        </div>
+        <div class="train-field">
+          <label for="trainPort">Port</label>
+          <input id="trainPort" name="port" type="text" maxlength="5" inputmode="numeric" autocomplete="off"
+            required value="81" />
+          <p class="note">Default: 81. Enter a different port if your PMT is configured to use one.</p>
+        </div>
+        <div class="action-buttons">
+          <button class="app-link app-link-primary" type="submit" id="trainSave">Save Train</button>
+          <button class="app-link" type="button" id="trainCancel">Cancel</button>
+        </div>
+      </form>
+
+      <section class="train-confirm" id="removeConfirm" hidden aria-labelledby="removeHeading">
+        <h3 id="removeHeading">Remove train?</h3>
+        <p id="removeDescription" class="note"></p>
+        <div class="action-buttons">
+          <button class="app-link train-remove-primary" id="removeYes" type="button">Remove Train</button>
+          <button class="app-link" id="removeNo" type="button">Cancel</button>
+        </div>
+      </section>
+      <p id="dialogStatus" class="throttle-status" role="status" aria-live="polite"></p>
+    </div>
+  </dialog>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const status = document.getElementById("mainStatus");
+      const button = document.getElementById("trainsOpen");
+      const showStartupError = (message) => {
+        button.disabled = true;
+        status.textContent = message;
+        status.dataset.error = "true";
+      };
+
+      // Load the protocol first, then the train manager. Both support file://
+      // and use the same per-navigation cache token to avoid stale combinations.
+      const version = Date.now().toString();
+      function loadScript(name, onLoad) {
+        const script = document.createElement("script");
+        const url = new URL(name, document.baseURI);
+        url.searchParams.set("v", version);
+        script.src = url.href;
+        script.addEventListener("error", () => {
+          showStartupError("Web Throttle could not load " + name + ". Confirm it is in the same folder and refresh.");
+        }, { once: true });
+        script.addEventListener("load", onLoad, { once: true });
+        document.head.appendChild(script);
+      }
+      loadScript("web-throttle-connection.js", () => {
+        if (!window.PmtWebThrottleConnection) {
+          showStartupError("Web Throttle communications could not start. Refresh the page.");
+          return;
+        }
+        loadScript("web-throttle-features.js", () => {
+          if (!window.PmtWebThrottleFeatures) {
+            showStartupError("Web Throttle controls could not start. Refresh the page.");
+            return;
+          }
+          loadScript("web-throttle.js", () => {
+            if (button.disabled && status.dataset.error !== "true") {
+              showStartupError("The train manager could not start. Refresh the page or check the browser console for details.");
+            }
+          });
+        });
+      });
+    })();
+  </script>
+</body>
+</html>
