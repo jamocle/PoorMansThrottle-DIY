@@ -2,9 +2,12 @@
 
 ## Firmware:
 
+### Version 5.0.5
+* **Web Throttle Support** Firmware supports the Webthrottle capability of PMT
+* **Misc refinements and bug squashing** The code monkey has been busy (me).
+
 ### Version 5.0.4
 * **Added standalone RANDOM in automation scripts** Select a single entry from a shuffled LIST without replacement, using <ITEM> across subsequent commands and audio-length pauses. Once exhausted, the pool reshuffles. Executing LIST always clears the selection and resets the pool, even when the same values are supplied. Nonempty lists also accept unbracketed comma-separated values. Existing EACH and EACH RANDOM traversal behavior is unchanged (rev383).
-* **Misc refinements and bug squashing** The code monkey has been busy (me).
 
 ### Version 5.0.3
 * **Added Force Lights support in automation scripts** `FL1` (enable) and `FL0` (disable) are now allowed in firmware scripts and can be recorded in Throttle mode on Classic ESP32 and ESP32-S3. On S3 they are classified as non-throttle controls. Existing Force Lights runtime safety checks remain unchanged; Controller mode still rejects these commands.
