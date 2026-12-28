@@ -1673,7 +1673,10 @@ N
 FX1..12=0/1
 AC1..9999=0/1
 AC1..9999=1;<offset>
+AC1..9999=1:<offset>
 ACR1..9999=0/1
+ACR1..9999=1;<offset>
+ACR1..9999=1:<offset>
 RY=<10-character-mac><command>
 RT
 ```
@@ -1686,12 +1689,15 @@ Controller mode uses the same PoorMansThrottle recording classifier, but its com
 FX1..12=0/1
 AC1..9999=0/1
 AC1..9999=1;<offset>
+AC1..9999=1:<offset>
 ACR1..9999=0/1
+ACR1..9999=1;<offset>
+ACR1..9999=1:<offset>
 RY=<10-character-mac><command>
 RT
 ```
 
-The optional `AC...=1;<offset>` form is recordable and Non-Throttle; it requires independent per-request gain support in PMTPlayer. See [One-shot custom audio](#one-shot-custom-audio). Throttle and Controller mode share this syntax.
+The optional `AC...=1;<offset>` / `AC...=1:<offset>` and `ACR...=1;<offset>` / `ACR...=1:<offset>` forms are recordable and Non-Throttle; they require independent per-request gain support in PMTPlayer. See [One-shot custom audio](#one-shot-custom-audio) and [Replay / loop custom audio](#replay--loop-custom-audio). Throttle and Controller mode share this syntax.
 
 `RY=` is a shared recordable relay control. From rev362, the complete original externally submitted relay line is stored once if the send queue accepts it while recording; immediate rejection is not recorded, and queue acceptance does not guarantee remote delivery. On playback, the saved `RY=` line is re-entered through the normal command path and performs the ESP-NOW relay again.
 
@@ -2236,13 +2242,14 @@ Firmware 4.0.1 adds direct custom-audio commands to `PoorMansThrottle` firmware 
 AC<track>=1
 AC<track>=0
 AC<track>=1;<offset>
+AC<track>=1:<offset>
 ```
 
 Where `<track>` is `1..9999`.
 
 `=1` starts or retriggers the selected custom track as a one-shot. `=0` immediately stops the matching one-shot app-audio request if it is still active.
 
-Firmware 5.0.0 supports a temporary volume offset on a one-shot start. `<offset>` is a signed or unsigned integer from -100 through +100 percent (for example `AC7=1;-50`, `AC7=1;+25` or `AC7=1;0`). It replaces, rather than adds to, the saved volume offset for that request; omitting the parameter uses the saved offset again. It does not persist changes to the track's `.set` file. The override requires PMTPlayer; a backend without independent gain support rejects the request. The override is not accepted for `AC=0` or `ACR`. Both direct control and firmware script recording/playback support the form.
+Firmware 5.0.0 supports a temporary volume offset on a one-shot start. `<offset>` is a signed or unsigned integer from -100 through +100 percent (for example `AC7=1;-50`, `AC7=1;+25` or `AC7=1;0`). Either a semicolon (`;`) or a colon (`:`) separates the start value from the offset (for example `AC7=1:-50`). Colon support is pending firmware implementation; release version to be confirmed. It replaces, rather than adds to, the saved volume offset for that request; omitting the parameter uses the saved offset again. It does not persist changes to the track's `.set` file. The override requires PMTPlayer; a backend without independent gain support rejects the request. The override is not accepted on stop commands (`AC<track>=0` or `ACR<track>=0`). Both direct control and firmware script recording/playback support the form.
 
 Example:
 
@@ -2256,14 +2263,18 @@ AC7=0
 ```text
 ACR<track>=1
 ACR<track>=0
+ACR<track>=1;<offset>
+ACR<track>=1:<offset>
 ```
 
 `=1` starts or retriggers replay/loop behavior for the selected track. `=0` immediately stops the matching replay app-audio request.
 
+The optional `1;<offset>` and `1:<offset>` forms use the same integer range (-100 through +100) and PMTPlayer requirements as `AC`. The override replaces the saved offset for the entire replay request, including every repetition. Omitting it uses the saved setting; the `.set` file is unchanged. Direct execution and firmware script recording/playback support this form. ACR volume override support and colon delimiter support for AC and ACR are pending firmware implementation; release version to be confirmed.
+
 Example:
 
 ```text
-ACR9000=1
+ACR9000=1;-50
 ACR9000=0
 ```
 
@@ -2276,7 +2287,7 @@ ACK:ACR9000=1
 ACK:ACR9000=0
 ```
 
-Malformed commands, out-of-range tracks, invalid values other than `0`, `1` or the supported one-shot `1;<offset>` form, or a start request that cannot obtain an app-audio slot return `ERR:<original-command>`.
+Malformed commands (including multiple offset delimiters), out-of-range tracks, invalid values other than `0`, `1` or the supported `1;<offset>` or `1:<offset>` start forms, or a start request that cannot obtain an app-audio slot return `ERR:<original-command>`.
 
 Notes:
 
@@ -3006,8 +3017,9 @@ Commands are listed alphabetically. When a command has different meanings on dif
 | `A?` | Analyze the default audio track manifest (Throttle / Controller). | [Analyze the default audio manifest](#analyze-the-default-audio-manifest) |
 | `A? N=<tracks>` | Analyze specified audio tracks (Throttle / Controller). | [Analyze an explicit track list](#analyze-an-explicit-track-list) |
 | `AC<track>=0` / `AC<track>=1` | Stop / start or retrigger app-owned custom one-shot audio (Throttle / Controller). | [Direct App-Owned Custom Audio Commands](#direct-app-owned-custom-audio-commands) |
-| `AC<track>=1;<offset>` | Start or retrigger one-shot audio with a temporary volume offset (-100..100; PMTPlayer). | [One-shot custom audio](#one-shot-custom-audio) |
+| `AC<track>=1;<offset>` or `AC<track>=1:<offset>` | Start or retrigger one-shot audio with a temporary volume offset (-100..100; PMTPlayer). | [One-shot custom audio](#one-shot-custom-audio) |
 | `ACR<track>=0` / `ACR<track>=1` | Stop / start or retrigger app-owned custom replay audio (Throttle / Controller). | [Direct App-Owned Custom Audio Commands](#direct-app-owned-custom-audio-commands) |
+| `ACR<track>=1;<offset>` or `ACR<track>=1:<offset>` | Start or retrigger replay audio with a temporary volume offset (-100..100; PMTPlayer). | [Replay / loop custom audio](#replay--loop-custom-audio) |
 | `AM` / `AudioMark` | Insert a manual audio diagnostic marker (Throttle / Controller). | [Audio Diagnostic Marker](#audio-diagnostic-marker) |
 | `B` | Apply normal brake stop (Throttle). | [Stop and Brake](#stop-and-brake) |
 | `B0` | Release variable braking (Throttle). | [Stop and Brake](#stop-and-brake) |

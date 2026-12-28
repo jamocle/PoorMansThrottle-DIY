@@ -7871,7 +7871,7 @@ S</code></pre>
                       <td>Start or retrigger custom one-shot audio.</td>
                     </tr>
                     <tr>
-                      <td><code>AC1..9999=1;&lt;offset&gt;</code></td>
+                      <td><code>AC1..9999=1;&lt;offset&gt;</code> or <code>AC1..9999=1:&lt;offset&gt;</code></td>
                       <td>Play one-shot audio with a temporary volume offset override from -100 to +100 (PMTPlayer).</td>
                     </tr>
                     <tr>
@@ -7881,6 +7881,10 @@ S</code></pre>
                     <tr>
                       <td><code>ACR1..9999=1</code></td>
                       <td>Start or retrigger custom replay/loop audio.</td>
+                    </tr>
+                    <tr>
+                      <td><code>ACR1..9999=1;&lt;offset&gt;</code> or <code>ACR1..9999=1:&lt;offset&gt;</code></td>
+                      <td>Play replay/loop audio with a temporary volume offset override from -100 to +100 (PMTPlayer).</td>
                     </tr>
                     <tr>
                       <td><code>ACR1..9999=0</code></td>
@@ -7910,17 +7914,19 @@ FX3=0</code></pre>
             </p>
 
             <p class="note">
-              <strong>One-shot audio volume overrides</strong>
+              <strong>One-shot and replay audio volume overrides</strong>
             </p>
             <pre><code>AC5001=1;-50
-AC5001=1;+25
+AC5001=1:+25
 AC5001=1;0
-AC5001=1</code></pre>
+AC5001=1
+ACR5001=1:-50
+ACR5001=0</code></pre>
             <p class="note">
               The explicit offset replaces the saved volume offset for this playback only (it is not added to the saved setting).
-              Without the semicolon parameter, the saved offset is used. The range is -100 through +100, with an optional plus sign.
+              Without the optional offset parameter, the saved offset is used. The range is -100 through +100, with an optional plus sign.
               This recordable command works in Throttle and Controller modes using PMTPlayer, and does not persist changes to the audio <code>.set</code> file.
-              <code>ACR</code> and <code>AC=0</code> accept no volume parameter; a backend without independent volume support rejects the override.
+              Both <code>AC</code> and <code>ACR</code> accept either a semicolon (;) or a colon (:) before the offset on start, not stop. Use only one delimiter. For replay it remains active for every repetition of the request. A backend without independent volume support rejects the override. These command features do not require a script. ACR volume override support and colon delimiter support for AC and ACR are pending firmware implementation; release version to be confirmed.
             </p>
 
             <p class="note">
@@ -8069,7 +8075,10 @@ N</code></pre>
             <pre><code>FX
 AC
 AC&lt;track&gt;=1;&lt;offset&gt;
+AC&lt;track&gt;=1:&lt;offset&gt;
 ACR
+ACR&lt;track&gt;=1;&lt;offset&gt;
+ACR&lt;track&gt;=1:&lt;offset&gt;
 RY
 PAUSE
 PAUSE AL&lt;track&gt;</code></pre>
@@ -8253,6 +8262,61 @@ ACR7=0</code></pre>
                 href="#faq-script-types-syntax">
                 What are the different PMT script types, and what tokens and syntax can I use in app-side and firmware-side scripts?
               </a>
+            </p>
+          </div>
+        </details>
+
+        <details class="subsection" data-section-url="faq-script-audio-volume">
+          <summary>
+            <span class="section-title">
+              <span>How can I control the volume of a WAV file played in a script?</span>
+            </span>
+          </summary>
+          <div class="subsection-content">
+            <p class="note">PMT allows you to temporarily override the volume offset of an individual WAV file using the <code>AC</code> (Audio Control) or <code>ACR</code> (Audio Control Replay) command. This is particularly useful when playing music, station announcements, sound effects or other custom audio at different volume levels.</p>
+            <p class="note"><strong>This functionality is part of the commands themselves and does not require a script.</strong> You can use it anywhere the commands are supported. Simply add either a semicolon (<code>;</code>) or a colon (<code>:</code>) followed by the desired volume offset. Both delimiters are interchangeable; use only one.</p>
+            <pre><code>AC&lt;track&gt;=1;&lt;offset&gt;
+ACR&lt;track&gt;=1;&lt;offset&gt;
+ACR&lt;track&gt;=1:&lt;offset&gt;</code></pre>
+            <p class="note">The volume offset can range from -100% to +100%.</p>
+            <div class="faq-table-container">
+              <div class="faq-table-scrollbar">
+                <input class="faq-table-scroll-range" type="range" min="0" step="1" value="0" aria-label="Scroll table horizontally" />
+              </div>
+              <div class="faq-table-wrap">
+                <table>
+                  <thead><tr><th>Command</th><th>Description</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>AC5001=1;-50</code> or <code>AC5001=1:-50</code></td><td>Play once with a -50% offset.</td></tr>
+                    <tr><td><code>AC5001=1;+25</code> or <code>AC5001=1:+25</code></td><td>Play once with a +25% offset.</td></tr>
+                    <tr><td><code>ACR5001=1;-50</code> or <code>ACR5001=1:-50</code></td><td>Play repeatedly with a -50% offset.</td></tr>
+                    <tr><td><code>ACR5001=1;+25</code> or <code>ACR5001=1:+25</code></td><td>Play repeatedly with a +25% offset.</td></tr>
+                    <tr><td><code>ACR5001=1;0</code> or <code>ACR5001=1:0</code></td><td>Play repeatedly without an offset.</td></tr>
+                    <tr><td><code>ACR5001=1</code></td><td>Replay using the saved offset.</td></tr>
+                    <tr><td><code>ACR5001=0</code></td><td>Stop replaying.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            <p class="note"><strong>Example: Playing background music while making an announcement</strong></p>
+            <pre><code>ACR5001=1:-50
+AC5002=1;+25
+PAUSE AL5002
+ACR5001=0</code></pre>
+            <p class="note">This script starts repeating background music at a reduced volume, plays an announcement with an increased volume offset, waits for the announcement's calculated duration and then stops the background music.</p>
+            <p class="note">You can play the same WAV file at different volume levels without having to create multiple copies of it.</p>
+            <ul>
+              <li>The temporary offset replaces the track's saved volume offset.</li>
+              <li>For repeating audio, the override remains active throughout the replay request.</li>
+              <li>The saved <code>.set</code> file is not modified.</li>
+              <li>Omitting the offset uses the saved setting.</li>
+              <li>This functionality requires PMTPlayer.</li>
+            </ul>
+            <p class="note">ACR volume override support and colon delimiter support for AC and ACR are pending firmware implementation; release version to be confirmed.</p>
+            <p class="note note-strong">More information:
+              <a class="doc-link prominent-link" href="https://jamocle.github.io/PoorMansThrottle-DIY/Installer/home.html?doc=appendix_Command_Protocol_Reference.md" target="_blank" rel="noopener noreferrer">Command Protocol Reference</a>
+              ·
+              <a class="doc-link prominent-link" href="https://jamocle.github.io/PoorMansThrottle-DIY/Installer/Info/script.html" target="_blank" rel="noopener noreferrer">Firmware Scripting Guide</a>
             </p>
           </div>
         </details>
