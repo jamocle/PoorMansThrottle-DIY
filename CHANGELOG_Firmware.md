@@ -45,7 +45,7 @@
 * **Added 'audio' folder** Now custom audio files may be placed in a folder called 'audio' and dont need to be duplicated between diesel and steam.
 
 ### Version 4.0.15
-* Added new Neutral Command
+* Added new Neutral Command.
 * Added new cv that controls whether or not grace shutdown will occur while automation is running. (default no grace shutdown - CV50)
 
 ### Version 4.0.13
