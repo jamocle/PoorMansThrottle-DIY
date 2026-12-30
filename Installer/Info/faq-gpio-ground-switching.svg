@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 510" role="img" aria-label="Three independent low-side MOSFET switches with shared ground">
+<rect width="900" height="510" fill="white"/>
+<g font-family="Arial,sans-serif" font-size="15" fill="#17212b" stroke-linecap="round" stroke-linejoin="round">
+<text x="450" y="28" text-anchor="middle" font-size="22" font-weight="bold">Low-side switching with different DC voltages</text>
+<text x="170" y="58" text-anchor="middle">5 V DC (+)</text>
+<path d="M170 66 L170 105" stroke="#c62828" stroke-width="2" fill="none"/>
+<rect x="110" y="105" width="120" height="42" rx="5" fill="#e8f0f7" stroke="#263238"/>
+<text x="170" y="131" text-anchor="middle">LED assembly</text>
+<path d="M170 147 L170 210" stroke="#263238" stroke-width="2" fill="none"/>
+<circle cx="170" cy="170" r="4" fill="#263238"/>
+<rect x="125" y="210" width="90" height="82" rx="5" fill="#e8f0f7" stroke="#263238"/>
+<text x="170" y="228" text-anchor="middle">D</text>
+<text x="170" y="251" text-anchor="middle">N-MOSFET</text>
+<text x="170" y="282" text-anchor="middle">S</text>
+<text x="138" y="268" text-anchor="middle">G</text>
+<path d="M170 292 L170 385" stroke="#263238" stroke-width="2" fill="none"/>
+<circle cx="170" cy="385" r="4" fill="#263238"/>
+<path d="M125 263 L105 263" stroke="#263238" stroke-width="2" fill="none"/>
+<circle cx="105" cy="263" r="4" fill="#263238"/>
+<path d="M105 263 L105 302" stroke="#263238" stroke-width="2" fill="none"/>
+<rect x="98" y="302" width="14" height="36" fill="white" stroke="#263238"/>
+<text x="91" y="324" text-anchor="end">10 kΩ</text>
+<path d="M105 338 L105 385" stroke="#263238" stroke-width="2" fill="none"/>
+<circle cx="105" cy="385" r="4" fill="#263238"/>
+<path d="M105 263 L90 263" stroke="#087e49" stroke-width="2" fill="none"/>
+<rect x="50" y="256" width="40" height="14" fill="white" stroke="#087e49"/>
+<text x="70" y="248" text-anchor="middle">100 Ω</text>
+<path d="M50 263 L35 263" stroke="#087e49" stroke-width="2" fill="none"/>
+<text x="35" y="286" text-anchor="start">GPIO 1</text>
+<text x="470" y="58" text-anchor="middle">12 V DC (+)</text>
+<path d="M470 66 L470 105" stroke="#c62828" stroke-width="2" fill="none"/>
+<rect x="410" y="105" width="120" height="42" rx="5" fill="#e8f0f7" stroke="#263238"/>
+<text x="470" y="131" text-anchor="middle">Fan</text>
+<path d="M470 147 L470 210" stroke="#263238" stroke-width="2" fill="none"/>
+<circle cx="470" cy="170" r="4" fill="#263238"/>
+<path d="M470 85 L560 85" stroke="#c62828" stroke-width="2" fill="none"/>
+<circle cx="470" cy="85" r="4" fill="#263238"/>
+<path d="M560 85 L560 110" stroke="#263238" stroke-width="2" fill="none"/>
+<path d="M560 140 L560 170" stroke="#263238" stroke-width="2" fill="none"/>
+<path d="M560 170 L470 170" stroke="#263238" stroke-width="2" fill="none"/>
+<path d="M550 140 L570 140 L560 119 Z M549 116 H571" fill="none" stroke="#263238" stroke-width="2"/>
+<path d="M560 110 L560 116" stroke="#263238" stroke-width="2" fill="none"/>
+<text x="560" y="194" text-anchor="middle">Flyback diode</text>
+<rect x="425" y="210" width="90" height="82" rx="5" fill="#e8f0f7" stroke="#263238"/>
+<text x="470" y="228" text-anchor="middle">D</text>
+<text x="470" y="251" text-anchor="middle">N-MOSFET</text>
+<text x="470" y="282" text-anchor="middle">S</text>
+<text x="438" y="268" text-anchor="middle">G</text>
+<path d="M470 292 L470 385" stroke="#263238" stroke-width="2" fill="none"/>
+<circle cx="470" cy="385" r="4" fill="#263238"/>
+<path d="M425 263 L405 263" stroke="#263238" stroke-width="2" fill="none"/>
+<circle cx="405" cy="263" r="4" fill="#263238"/>
+<path d="M405 263 L405 302" stroke="#263238" stroke-width="2" fill="none"/>
+<rect x="398" y="302" width="14" height="36" fill="white" stroke="#263238"/>
+<text x="391" y="324" text-anchor="end">10 kΩ</text>
+<path d="M405 338 L405 385" stroke="#263238" stroke-width="2" fill="none"/>
+<circle cx="405" cy="385" r="4" fill="#263238"/>
+<path d="M405 263 L390 263" stroke="#087e49" stroke-width="2" fill="none"/>
+<rect x="350" y="256" width="40" height="14" fill="white" stroke="#087e49"/>
+<text x="370" y="248" text-anchor="middle">100 Ω</text>
+<path d="M350 263 L335 263" stroke="#087e49" stroke-width="2" fill="none"/>
+<text x="335" y="286" text-anchor="start">GPIO 2</text>
+<text x="770" y="58" text-anchor="middle">18 V DC (+)</text>
+<path d="M770 66 L770 105" stroke="#c62828" stroke-width="2" fill="none"/>
+<rect x="710" y="105" width="120" height="42" rx="5" fill="#e8f0f7" stroke="#263238"/>
+<text x="770" y="131" text-anchor="middle">Solenoid</text>
+<path d="M770 147 L770 210" stroke="#263238" stroke-width="2" fill="none"/>
+<circle cx="770" cy="170" r="4" fill="#263238"/>
+<path d="M770 85 L860 85" stroke="#c62828" stroke-width="2" fill="none"/>
+<circle cx="770" cy="85" r="4" fill="#263238"/>
+<path d="M860 85 L860 110" stroke="#263238" stroke-width="2" fill="none"/>
+<path d="M860 140 L860 170" stroke="#263238" stroke-width="2" fill="none"/>
+<path d="M860 170 L770 170" stroke="#263238" stroke-width="2" fill="none"/>
+<path d="M850 140 L870 140 L860 119 Z M849 116 H871" fill="none" stroke="#263238" stroke-width="2"/>
+<path d="M860 110 L860 116" stroke="#263238" stroke-width="2" fill="none"/>
+<text x="860" y="194" text-anchor="middle">Flyback diode</text>
+<rect x="725" y="210" width="90" height="82" rx="5" fill="#e8f0f7" stroke="#263238"/>
+<text x="770" y="228" text-anchor="middle">D</text>
+<text x="770" y="251" text-anchor="middle">N-MOSFET</text>
+<text x="770" y="282" text-anchor="middle">S</text>
+<text x="738" y="268" text-anchor="middle">G</text>
+<path d="M770 292 L770 385" stroke="#263238" stroke-width="2" fill="none"/>
+<circle cx="770" cy="385" r="4" fill="#263238"/>
+<path d="M725 263 L705 263" stroke="#263238" stroke-width="2" fill="none"/>
+<circle cx="705" cy="263" r="4" fill="#263238"/>
+<path d="M705 263 L705 302" stroke="#263238" stroke-width="2" fill="none"/>
+<rect x="698" y="302" width="14" height="36" fill="white" stroke="#263238"/>
+<text x="691" y="324" text-anchor="end">10 kΩ</text>
+<path d="M705 338 L705 385" stroke="#263238" stroke-width="2" fill="none"/>
+<circle cx="705" cy="385" r="4" fill="#263238"/>
+<path d="M705 263 L690 263" stroke="#087e49" stroke-width="2" fill="none"/>
+<rect x="650" y="256" width="40" height="14" fill="white" stroke="#087e49"/>
+<text x="670" y="248" text-anchor="middle">100 Ω</text>
+<path d="M650 263 L635 263" stroke="#087e49" stroke-width="2" fill="none"/>
+<text x="635" y="286" text-anchor="start">GPIO 3</text>
+<path d="M30 385 L870 385" stroke="#263238" stroke-width="2" fill="none"/>
+<text x="450" y="411" text-anchor="middle">Common ground: all compatible supply negatives and ESP32 GND</text>
+<text x="450" y="440" text-anchor="middle">GPIO labels are illustrative; use available PMT output pins.</text>
+<text x="450" y="466" text-anchor="middle">Example voltages only. Select MOSFETs and diodes for actual load ratings.</text>
+<text x="450" y="490" text-anchor="middle">LED assembly must include appropriate current limiting.</text>
+</g></svg>
