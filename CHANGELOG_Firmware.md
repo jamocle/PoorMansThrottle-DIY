@@ -15,7 +15,7 @@
 * **Improved script upload diagnostics** The bulk transfer protocol retains the accepted byte offset and can now report detailed script validation errors to the app without requiring a new protocol version.
 
 ### Version 5.0.2
-* **Added Chuff Puff** New Output control to synchronize smoke with steam Chuffs
+* **Added Chuff Puff** New Output control to synchronize smoke with steam Chuffs.
 * **Fixed issue with some OTA FW Updates** Some users experienced issues flashing FW OTA.
 * **Added Poor Man’s Extender (PME) support** ESP32-S3 PMT firmware can now communicate through PME mesh networks, extending wireless control of locomotives and layout devices beyond the direct Bluetooth connection. Classic ESP32 firmware retains its existing connectivity without PME support.
 * **Improved connection resilience with PME** Added mesh session handling and gateway handover support to help maintain control as the app changes its connection to the extender network.
