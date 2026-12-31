@@ -1,7 +1,7 @@
 {
     "holidays": [
         {
-            "start": "12/1",
+            "start": "12/8",
             "end": "12/25",
             "png": "christmas.png"
         },
@@ -9,6 +9,71 @@
             "start": "12/31",
             "end": "1/1",
             "png": "new-years.png"
+        },
+        {
+            "start": "1/18",
+            "end": "1/18",
+            "png": "mlk.png"
+        },
+        {
+            "start": "2/15",
+            "end": "2/15",
+            "png": "presidentsday.png"
+        },
+        {
+            "start": "3/17",
+            "end": "3/17",
+            "png": "stpatrick.png"
+        },
+        {
+            "start": "3/28",
+            "end": "3/28",
+            "png": "easter.png"
+        },
+        {
+            "start": "5/31",
+            "end": "5/31",
+            "png": "memorialday.png"
+        },
+        {
+            "start": "6/14",
+            "end": "6/14",
+            "png": "flag.png"
+        },
+        {
+            "start": "7/4",
+            "end": "7/4",
+            "png": "4th.png"
+        },
+        {
+            "start": "9/6",
+            "end": "9/6",
+            "png": "labor.png"
+        },
+        {
+            "start": "10/11",
+            "end": "10/11",
+            "png": "columbusday.png"
+        },
+        {
+            "start": "10/31",
+            "end": "10/31",
+            "png": "halloween.png"
+        },
+        {
+            "start": "11/11",
+            "end": "11/11",
+            "png": "veteransday.png"
+        },
+        {
+            "start": "11/25",
+            "end": "11/28",
+            "png": "thanksgiving.png"
+        },
+        {
+            "start": "12/7",
+            "end": "12/7",
+            "png": "pearl.png"
         }
     ]
 }
